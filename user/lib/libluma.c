@@ -73,6 +73,7 @@ int win_frame(int x, int y, int w, int h, int c)   { return wdraw(3, x, y, w, h,
 int win_line(int x0, int y0, int x1, int y1, int c){ return wdraw(4, x0, y0, x1, y1, c, 0); }
 int win_pixel(int x, int y, int c)                 { return wdraw(5, x, y, 0, 0, c, 0); }
 int win_text(int x, int y, int c, const char *s)   { return wdraw(6, x, y, 0, 0, c, s); }
+unsigned clock(void)                              { return (unsigned)luma_syscall3(SYS_CLOCK, 0, 0, 0); }
 int win_event(luma_wevent_t *ev, int flags)        { return ret_errno(luma_syscall3(SYS_WIN_EVENT, (int)ev, flags, 0)); }
 
 char *getenv(const char *name)

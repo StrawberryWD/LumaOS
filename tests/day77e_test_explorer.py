@@ -43,6 +43,15 @@ def click(g, x, y):
     ok = move_to(g, x, y)
     g.send("mouse_button 1", 0.2); time.sleep(0.2); g.send("mouse_button 0", 0.2); time.sleep(0.6)
     return ok
+def dclick(g, x, y):
+    ok = move_to(g, x, y)
+    for _ in range(2):
+        g.send("mouse_button 1", 0.03); time.sleep(0.25); g.send("mouse_button 0", 0.03); time.sleep(0.03)   # held ~1 GUI frame (QEMU+vmware svga is slow)
+    time.sleep(0.8)
+    return ok
+def region(g, mx, my, x0, y0, w, h):
+    sw = rd(g, "g_screen_w")
+    return b"".join(g._read_bytes(0x300000 + (my + 19 + y0 + y) * sw + mx + 2 + x0, w) for y in range(h))
 def ls(g, path):
     g.line("clear", 0.5); g.line("run ls.sw " + path, 3.0); return g.gui_screen()
 def keys(g, *ks):
@@ -80,14 +89,50 @@ for vga in ("std", "vmware"):
         check(t + "paste + new folder + rename: sub holds nd/ and b.txt", has(s, "nd/", "b.txt") and not has(s, "a.txt"), s[-500:])
         s2 = ls(g, "e77")
         check(t + "original a.txt in e77 is untouched (copy, not move)", has(s2, "a.txt", "sub/"), s2[-400:])
+        # double-click a text file -> textpad.sw (editable); type, Ctrl+S, close; explorer comes back
+        g.line("run explorer.sw e77", 4.0)
+        mx, my, mw, mh = (rd(g, "modal_" + k) for k in "xywh")
+        ew0 = mw
+        tries = 0
+        while rd(g, "modal_w") == ew0 and tries < 5:
+            dclick(g, mx + 2 + 40, my + 19 + 42 + 12); tries += 1   # row 1 = a.txt (row 0 = sub/)
+        tx, ty, tw, th = (rd(g, "modal_" + k) for k in "xywh")
+        check(t + "double-click on a text file opens textpad (%dx%d)" % (tw, th), tw == 604)
+        time.sleep(1.0); g.type("xyz"); time.sleep(0.5); g.key("ctrl-s"); time.sleep(0.8)
+        for _ in range(3):                                # [x] click (retry: vmware pointer timing)
+            click(g, tx + tw - 11, ty + 8); time.sleep(2.0)
+            if rd(g, "modal_w") != 604: break
+        check(t + "textpad closed without a prompt after saving; the explorer is back", rd(g, "modal_w") == ew0)
+        # a second edit that is NOT saved: [x] asks, n discards  (a lost key = textpad closes at once -> reopen and retry)
+        for attempt in range(4):
+            mx, my, mw, mh = (rd(g, "modal_" + k) for k in "xywh")
+            tries = 0
+            while rd(g, "modal_w") == ew0 and tries < 5:
+                dclick(g, mx + 2 + 40, my + 19 + 42 + 12); tries += 1
+            tx, ty, tw, th = (rd(g, "modal_" + k) for k in "xywh")
+            time.sleep(1.0); g.type("q"); time.sleep(0.8)
+            click(g, tx + tw - 11, ty + 8); time.sleep(1.5)
+            if rd(g, "modal_w") == 604: break
+            time.sleep(1.0)
+        check(t + "unsaved changes: [x] does not close textpad (it asks)", rd(g, "modal_w") == 604)
+        for _ in range(3):                                # key retry (a lost key under load would otherwise cascade)
+            g.key("n"); time.sleep(2.0)
+            if rd(g, "modal_w") != 604: break
+        check(t + "n discards and returns to the explorer", rd(g, "modal_w") == ew0)
+        mx, my, mw, mh = (rd(g, "modal_" + k) for k in "xywh")
+        click(g, mx + mw - 11, my + 8); time.sleep(1.0)
+        g.line("clear", 0.5); g.line("run cat.sw e77/a.txt", 3.0)
+        s = g.gui_screen()
+        check(t + "the saved edit is in the file, the discarded one is not", has(s, "xyzhi") and not has(s, "qxyz"), s[-300:])
         # launching a program with the mouse
         g.line("run explorer.sw e77l", 4.0)
         mx, my, mw, mh = (rd(g, "modal_" + k) for k in "xywh")
         ew = mw
         check(t + "explorer opened on the given directory", mw > 400)
         # row 0 is at client y = LIST_Y(40); client origin = (mx+2, my+19)
-        click(g, mx + 2 + 60, my + 19 + 42)           # select w.sw
-        click(g, mx + 2 + 60, my + 19 + 42)           # click again = run
+        for _ in range(5):                             # double-click w.sw = run (retry: QEMU mouse timing)
+            dclick(g, mx + 2 + 60, my + 19 + 42); time.sleep(1.5)
+            if rd(g, "modal_w") != ew: break
         time.sleep(2.0)
         wx, wy, ww, wh = (rd(g, "modal_" + k) for k in "xywh")
         check(t + "the program (winhello) got its own window (%dx%d)" % (ww, wh), 300 < ww < 340 and wh > 200)
@@ -96,8 +141,9 @@ for vga in ("std", "vmware"):
         mx2, my2, mw2, mh2 = (rd(g, "modal_" + k) for k in "xywh")
         check(t + "the explorer window comes back after the program exits (%dx%d)" % (mw2, mh2), mw2 == ew)
         g.png("build-text/d77e-%s.png" % vga)
-        click(g, mx2 + mw2 - 11, my2 + 8)
-        time.sleep(1.0)
+        for _ in range(3):
+            click(g, mx2 + mw2 - 11, my2 + 8); time.sleep(1.2)
+            if rd(g, "modal_w") == 0: break
         g.line("clear", 0.5); g.line("pginfo", 1.5)
         check(t + "terminal is usable again and frames returned", has(g.gui_screen(), "2048of2048framesfree"), g.gui_screen()[-300:])
     finally:

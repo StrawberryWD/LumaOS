@@ -42,6 +42,7 @@ int main(int argc, char **argv)
         if (ev.type == WE_CLOSE) { logf("close", 0, 0, 0); break; }
         if (ev.type == WE_MOUSE_DOWN) {
             logf("down", ev.a, ev.b, ev.c);
+            logf("clicks", ev.d, 0, 0);
             win_rect(ev.a - 3, ev.b - 3, 7, 7, WC_YELLOW);
             win_rect(8, 70, w - 16, 10, WC_WIN_BODY);
             snprintf(msg, sizeof msg, "click %d,%d btn=%d", ev.a, ev.b, ev.c);

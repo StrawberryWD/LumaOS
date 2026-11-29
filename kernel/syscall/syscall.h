@@ -290,11 +290,13 @@
  *                          文本模式 -ENODEV；已有模态窗口 -EBUSY；尺寸太小/太大 -EINVAL
  *  30 SYS_WIN_CLOSE int win_close(void)
  *  31 SYS_WIN_DRAW  int win_draw(const luma_wdraw_t *d)             画图命令，见 luma_wdraw_t / WD_*
+ *  33 SYS_CLOCK     uint32_t clock(void)                                 开机以来的毫秒数（约 49 天回绕）
  *  32 SYS_WIN_EVENT int win_event(luma_wevent_t *ev, int flags)     取下一个事件：1 = 有，0 = 没有（WIN_NOWAIT）；阻塞时 Ctrl+C 终止程序 */
 #define SYS_WIN_OPEN   29
 #define SYS_WIN_CLOSE  30
 #define SYS_WIN_DRAW   31
 #define SYS_WIN_EVENT  32
+#define SYS_CLOCK      33
 #define WD_PRESENT 0   /* 把画布显示出来（重绘一帧） */
 #define WD_CLEAR   1   /* a=颜色 */
 #define WD_RECT    2   /* 实心矩形 a=x b=y c=w d=h e=颜色 */
@@ -310,8 +312,10 @@
 #define WE_WHEEL       5   /* a=x b=y c=+1 向上 / -1 向下 */
 #define WE_CLOSE       6   /* 用户点了窗口的 [x]（窗口不会自己消失，由程序决定退出） */
 #define WIN_NOWAIT     1
+#define WIN_TMO_SHIFT  8                  /* flags >> 8 = 超时毫秒数（0 = 一直等）：win_event(ev, WIN_TIMEOUT(500)) 最多等 500 ms，超时返回 0 */
+#define WIN_TIMEOUT(ms) ((ms) << WIN_TMO_SHIFT)
 typedef struct { int32_t op, a, b, c, d, e; char text[80]; } luma_wdraw_t;
-typedef struct { int32_t type, a, b, c; } luma_wevent_t;
+typedef struct { int32_t type, a, b, c, d; } luma_wevent_t;   /* d：MOUSE_DOWN 的连击数（1 单击 2 双击 3 三击），其余事件 0 */
 
 #define LUMA_DT_FILE 1
 #define LUMA_DT_DIR  2

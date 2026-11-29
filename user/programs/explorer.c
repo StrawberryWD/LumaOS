@@ -1,7 +1,7 @@
 /* user/programs/explorer.c - DAY75 文本树 + DAY77e 图形界面
  *   explorer.sw [-t] [路径]
  * 默认在 GUI 里开一个窗口（Day 77e，见文件末尾的 gui_main）：列目录、点击选中、再点一次/回车进入、
- * 上一级、复制/粘贴/删除/新建文件夹/重命名，选中 .sw 再点一次 = 运行它。文本模式（没有窗口）或加 -t 时退回
+ * 上一级、复制/粘贴/删除/新建文件夹/重命名，双击（或回车）目录 = 进入，双击 .sw = 运行，双击别的文件 = 用 textpad.sw 打开编辑。文本模式（没有窗口）或加 -t 时退回
  * 下面这个 Day 75 的目录树输出。
  *
  * DAY75 文本版说明：
@@ -137,6 +137,7 @@ static char g_clip[PMAX_E];
 static int g_mode, g_action;
 static char g_in[32];
 static char g_msg[72];
+static unsigned g_sig;                                    /* 目录内容的“指纹”，轮询时用来发现外部改动 */
 
 static int rows_visible(void) { int r = (g_h - LIST_Y - 16) / ROWH; return r < 1 ? 1 : r; }
 
@@ -187,6 +188,21 @@ static void size_str(char *o, size_t cap, unsigned n)
     else snprintf(o, cap, "%u.%u MB", n / (1024 * 1024), (n % (1024 * 1024)) * 10 / (1024 * 1024));
 }
 
+/* 目录指纹：条目数 + 每项的名字/大小/类型混起来。别的程序（或另一个终端）改了目录，指纹就变。 */
+static unsigned dir_signature(void)
+{
+    unsigned h = 2166136261u;
+    dirent_t d;
+    unsigned i;
+    for (i = 0; readdir(g_path, i, &d) == 1; i++) {
+        h = (h ^ d.size) * 16777619u; h = (h ^ d.type) * 16777619u;
+        for (const char *c = d.name; *c; c++) h = (h ^ (unsigned char)*c) * 16777619u;
+    }
+    return (h ^ i) * 16777619u;
+}
+
+static void load_sig(void) { load(); g_sig = dir_signature(); }
+
 static void draw(void)
 {
     win_clear(WC_WIN_BODY);
@@ -233,16 +249,37 @@ static void go_up(void)
     while (n > 0 && g_path[n - 1] == '/') g_path[--n] = 0;
     s = strrchr(g_path, '/');
     if (s) *s = 0; else g_path[0] = 0;
-    g_sel = g_top = 0; load();
+    g_sel = g_top = 0; load_sig();
 }
 
-static int launch(const char *path)
+/* 在 PATH（环境变量，":" 分隔，"." = 当前目录）里找程序，找到返回 1 并把完整路径写进 out */
+static int find_prog(const char *name, char *out, size_t cap)
+{
+    const char *pa = getenv("PATH");
+    char dir[PMAX_E];
+    stat_t st;
+    if (!pa || !*pa) pa = ".:RAM0:IDE3";
+    while (*pa) {
+        size_t n = 0;
+        while (pa[n] && pa[n] != ':') n++;
+        if (n < sizeof dir) {
+            memcpy(dir, pa, n); dir[n] = 0;
+            if (strcmp(dir, ".") == 0) { if (!getcwd(dir, sizeof dir)) dir[0] = 0; }
+            if (dir[0] && fs_join(out, cap, dir, name) == 0 && stat(out, &st) == 0 && st.type == DT_FILE) return 1;
+        }
+        pa += n; if (*pa == ':') pa++;
+    }
+    return 0;
+}
+
+/* 运行 prog（完整路径），可选一个参数 arg。要先关掉自己的窗口：同时只能有一个用户窗口。 */
+static int launch(const char *prog, const char *arg)
 {
     win_close();
     int pid = fork();
     if (pid == 0) {
-        char *av[] = { (char *)fs_basename(path), NULL };
-        execv(path, av);
+        char *av[] = { (char *)fs_basename(prog), (char *)arg, NULL };
+        execv(prog, av);
         exit(127);
     }
     int st = 0;
@@ -251,8 +288,8 @@ static int launch(const char *path)
     if (win_open("Explorer", &w, &h) != 0) return -1;
     g_w = w; g_h = h;
     if (pid < 0) say("cannot start: %s", strerror(errno));
-    else if (WIFEXITED(st) && WEXITSTATUS(st) == 127) say("cannot run '%s'", fs_basename(path));
-    else say("'%s' finished", fs_basename(path));
+    else if (WIFEXITED(st) && WEXITSTATUS(st) == 127) say("cannot run '%s'", fs_basename(prog));
+    else say("'%s' finished", fs_basename(prog));
     return 0;
 }
 
@@ -263,13 +300,16 @@ static int open_sel(void)
     char p[PMAX_E];
     if (sel_path(p, sizeof p) != 0) { say("path too long%s", ""); return 0; }
     if (e->type == DT_DIR) {
-        strcpy(g_path, p); g_sel = g_top = 0; g_msg[0] = 0; load();
+        strcpy(g_path, p); g_sel = g_top = 0; g_msg[0] = 0; load_sig();
         return 0;
     }
     size_t l = strlen(e->name);
-    if (l > 3 && strcmp(e->name + l - 3, ".sw") == 0) return launch(p);
-    say("'%s' is not a program", e->name);
-    return 0;
+    if (l > 3 && strcmp(e->name + l - 3, ".sw") == 0) return launch(p, NULL);
+    char tp[PMAX_E];
+    if (!find_prog("textpad.sw", tp, sizeof tp)) { say("textpad.sw not found in PATH%s", ""); return 0; }
+    int r = launch(tp, p);
+    if (r == 0) { load_sig(); ensure_visible(); }              /* 编辑器可能改了文件（大小变了） */
+    return r;
 }
 
 static void do_mkdir(const char *name)
@@ -278,7 +318,7 @@ static void do_mkdir(const char *name)
     if (!g_path[0]) { say("cannot create a folder here%s", ""); return; }
     if (!name[0] || strchr(name, '/')) { say("invalid name%s", ""); return; }
     if (fs_join(p, sizeof p, g_path, name) != 0 || mkdir(p) != 0) { say("mkdir failed: %s", strerror(errno)); return; }
-    load();
+    load_sig();
     for (int i = 0; i < g_n; i++) if (strcmp(g_ents[i].name, name) == 0) g_sel = i;
     ensure_visible(); say("created '%s'", name);
 }
@@ -296,7 +336,7 @@ static void do_rename(const char *name)
     if (g_ents[g_sel].type == DT_FILE) rc = rename(src, dst);
     else rc = (fs_copy_tree("explorer", src, dst, 1) == 0 && fs_remove("explorer", src, 1, 0) == 0) ? 0 : -1;
     if (rc != 0) { say("rename failed: %s", strerror(errno)); return; }
-    load();
+    load_sig();
     for (int i = 0; i < g_n; i++) if (strcmp(g_ents[i].name, name) == 0) g_sel = i;
     ensure_visible(); say("renamed to '%s'", name);
 }
@@ -307,7 +347,7 @@ static void do_delete(void)
     if (g_n == 0 || !g_path[0] || sel_path(p, sizeof p) != 0) return;
     char nm[40]; strcpy(nm, g_ents[g_sel].name);
     if (fs_remove("explorer", p, 1, 0) != 0) { say("delete failed: %s", strerror(errno)); return; }
-    load(); ensure_visible(); say("deleted '%s'", nm);
+    load_sig(); ensure_visible(); say("deleted '%s'", nm);
 }
 
 static void do_copy(void)
@@ -330,7 +370,7 @@ static void do_paste(void)
         if (fs_join(dst, sizeof dst, g_path, base) != 0 || stat(dst, &st) == 0) { say("name already used%s", ""); return; }
     }
     if (fs_copy_tree("explorer", g_clip, dst, 1) != 0) { say("paste failed: %s", strerror(errno)); return; }
-    load(); say("pasted '%s'", fs_basename(dst));
+    load_sig(); say("pasted '%s'", fs_basename(dst));
 }
 
 static void button(int i)
@@ -354,9 +394,16 @@ static int gui_main(const char *start)
     if (!start && getcwd(cwd, sizeof cwd)) start = cwd;          /* 默认从当前目录开始 */
     if (start) fs_trim(g_path, start, sizeof g_path);
     if (g_path[0] && !fs_is_dir(g_path)) g_path[0] = 0;
-    load(); draw();
+    load_sig(); draw();
     luma_wevent_t ev;
-    while (win_event(&ev, 0) == 1) {
+    for (;;) {
+        /* 轮询：最多等 1 秒；没事件时看一眼目录指纹，被别的程序改过就自动刷新 */
+        int got = win_event(&ev, WIN_TIMEOUT(1000));
+        if (got < 0) break;
+        if (got == 0) {
+            if (g_mode == M_BROWSE && dir_signature() != g_sig) { load_sig(); ensure_visible(); draw(); }
+            continue;
+        }
         if (ev.type == WE_CLOSE) break;
         if (ev.type == WE_MOUSE_DOWN && g_mode == M_BROWSE) {
             if (ev.b >= BTN_Y && ev.b < BTN_Y + BTN_H) {
@@ -366,8 +413,8 @@ static int gui_main(const char *start)
                 int idx = g_top + (ev.b - LIST_Y) / ROWH;
                 g_msg[0] = 0;
                 if (idx < g_n) {
-                    if (idx == g_sel) { if (open_sel() != 0) break; }
-                    else g_sel = idx;
+                    g_sel = idx;
+                    if (ev.d >= 2 && open_sel() != 0) break;      /* 双击（内核数连击） */
                 }
             }
         } else if (ev.type == WE_WHEEL && g_mode == M_BROWSE) {

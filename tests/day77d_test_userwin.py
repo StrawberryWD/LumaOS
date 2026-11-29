@@ -104,6 +104,7 @@ for vga in ("std", "vmware"):
         check(t + "log: mouse down and up with client-relative coordinates", re.search(r"down \d+ \d+ 1", s) and re.search(r"up \d+ \d+ \d", s), s[-500:])
         m2 = re.search(r"down (\d+) (\d+) 1", s)
         check(t + "log: down position is inside the client area (~98,81)", m2 and 60 <= int(m2.group(1)) <= 140 and 50 <= int(m2.group(2)) <= 120, s[-500:])
+        check(t + "log: click count (d field) is 1 for an isolated click", has(s, "clicks 1"), s[-500:])
         check(t + "log: close event", has(s, "close"), s[-500:])
         g.line("clear", 0.5); g.line("pginfo", 1.5)
         after = squash(g.gui_screen())

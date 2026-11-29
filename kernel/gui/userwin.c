@@ -9,6 +9,7 @@
 #include "../proc/proc.h"
 #include "../lib/string.h"
 #include "../mm/pmm.h"
+#include "../core/clock.h"
 
 extern void elf_kill_ctrl_c(void);
 extern void enable_interrupts(void);
@@ -56,16 +57,36 @@ static luma_wevent_t g_q[QN];
 static int g_qh, g_qn;
 static int g_prev_btn;
 
-static void push(int type, int a, int b, int c)
+static void push(int type, int a, int b, int c, int d)
 {
     if (type == WE_MOUSE_MOVE && g_qn > 0) {                 /* 连续 MOVE 合并成最新的 */
         luma_wevent_t *last = &g_q[(g_qh + g_qn - 1) % QN];
-        if (last->type == WE_MOUSE_MOVE) { last->a = a; last->b = b; last->c = c; return; }
+        if (last->type == WE_MOUSE_MOVE) { last->a = a; last->b = b; last->c = c; last->d = 0; return; }
     }
     if (g_qn == QN) return;
     luma_wevent_t *e = &g_q[(g_qh + g_qn) % QN];
-    e->type = type; e->a = a; e->b = b; e->c = c;
+    e->type = type; e->a = a; e->b = b; e->c = c; e->d = d;
     g_qn++;
+}
+
+/* 连击计数（d 字段）：同一个键、500 ms 内、离上一次按下不超过 4 像素 = 连击数 +1，否则从 1 开始。
+ * 内核数，程序只看 d：d == 2 就是双击，d == 3 三击。 */
+#define CLICK_MS 500
+#define CLICK_PX 4
+static uint32_t g_last_ms; static int g_last_x, g_last_y, g_last_btn, g_clicks;
+
+static int click_count(int x, int y, int pressed)
+{
+    uint32_t now = clock_ms();
+    int dx = x - g_last_x, dy = y - g_last_y;
+    if (dx < 0) dx = -dx;
+    if (dy < 0) dy = -dy;
+    if (g_clicks > 0 && pressed == g_last_btn && now - g_last_ms <= CLICK_MS && dx <= CLICK_PX && dy <= CLICK_PX)
+        g_clicks++;
+    else
+        g_clicks = 1;
+    g_last_ms = now; g_last_x = x; g_last_y = y; g_last_btn = pressed;
+    return g_clicks;
 }
 
 static void on_mouse(int x, int y, int buttons)
@@ -73,12 +94,12 @@ static void on_mouse(int x, int y, int buttons)
     int pressed  = buttons & ~g_prev_btn;
     int released = g_prev_btn & ~buttons;
     g_prev_btn = buttons;
-    if (pressed)       push(WE_MOUSE_DOWN, x, y, buttons);
-    else if (released) push(WE_MOUSE_UP,   x, y, buttons);
-    else               push(WE_MOUSE_MOVE, x, y, buttons);
+    if (pressed)       push(WE_MOUSE_DOWN, x, y, buttons, click_count(x, y, pressed));
+    else if (released) push(WE_MOUSE_UP,   x, y, buttons, 0);
+    else               push(WE_MOUSE_MOVE, x, y, buttons, 0);
 }
 
-static void on_wheel(int x, int y, int delta) { push(WE_WHEEL, x, y, delta); }
+static void on_wheel(int x, int y, int delta) { push(WE_WHEEL, x, y, delta, 0); }
 
 static void draw_cb(int cx, int cy, int cw, int ch)
 {
@@ -114,7 +135,7 @@ int32_t userwin_open(uint32_t utitle, uint32_t usize)
     if (g_ch > CANVAS_MAX_H) g_ch = CANVAS_MAX_H;
     if (canvas_alloc(g_cw, g_ch) != 0) { gui_modal_close(); return -LUMA_ENOMEM; }
     for (int y = 0; y < g_ch; y++) memset(g_rowp[y], COL_WIN_BODY, (size_t)g_cw);
-    g_qh = g_qn = 0; g_prev_btn = 0;
+    g_qh = g_qn = 0; g_prev_btn = 0; g_clicks = 0;
     g_owner = proc_getpid();
     g_open = 1;
     gui_modal_set_hooks(on_mouse, on_wheel);
@@ -215,15 +236,16 @@ int32_t userwin_event(uint32_t uev, uint32_t flags)
 {
     if (!mine()) return -LUMA_EBADF;
     if (!luma_user_range_ok(uev, sizeof(luma_wevent_t))) return -LUMA_EFAULT;
+    uint32_t t0 = clock_ms(), tmo = flags >> WIN_TMO_SHIFT;   /* 轮询：flags 的高位是超时毫秒数 */
     for (;;) {
         luma_wevent_t ev; int have = 0;
         if (g_qn > 0) {
             ev = g_q[g_qh]; g_qh = (g_qh + 1) % QN; g_qn--; have = 1;
         } else if (gui_modal_take_close()) {
-            ev.type = WE_CLOSE; ev.a = ev.b = ev.c = 0; have = 1;
+            ev.type = WE_CLOSE; ev.a = ev.b = ev.c = ev.d = 0; have = 1;
         } else {
             unsigned char k = keyboard_read();
-            if (k) { ev.type = WE_KEY; ev.a = k; ev.b = ev.c = 0; have = 1; }
+            if (k) { ev.type = WE_KEY; ev.a = k; ev.b = ev.c = ev.d = 0; have = 1; }
         }
         if (have) {
             memcpy((void *)(uintptr_t)uev, &ev, sizeof ev);
@@ -233,6 +255,8 @@ int32_t userwin_event(uint32_t uev, uint32_t flags)
             elf_kill_ctrl_c();                               /* 不返回 */
         if (flags & WIN_NOWAIT)
             return 0;
+        if (tmo && clock_ms() - t0 >= tmo)
+            return 0;                                        /* 超时：没有事件 */
         present();                                           /* 等待期间每次循环重绘一帧（内部限 ~60 fps） */
     }
 }
