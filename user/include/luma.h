@@ -344,6 +344,12 @@ int   yield(void);
 #define KEY_DOWN    0x81
 #define KEY_LEFT    0x82
 #define KEY_RIGHT   0x83
+#define KEY_HOME    0x90        /* DAY77e：explorer 用到的几个键（同内核 keyboard.h） */
+#define KEY_END     0x91
+#define KEY_PGUP    0x92
+#define KEY_PGDN    0x93
+#define KEY_DEL     0x94
+#define KEY_ESC     0x1B
 int   termmode(int mode);
 #define WIFEXITED(s)    (((s) & 0x7F) == 0)
 #define WEXITSTATUS(s)  (((s) >> 8) & 0xFF)

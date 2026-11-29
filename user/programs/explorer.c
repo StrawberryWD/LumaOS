@@ -1,4 +1,10 @@
-/* user/programs/explorer.c - DAY75: `explorer.sw [路径]`  —— 目录树浏览器（文本版“资源管理器”）
+/* user/programs/explorer.c - DAY75 文本树 + DAY77e 图形界面
+ *   explorer.sw [-t] [路径]
+ * 默认在 GUI 里开一个窗口（Day 77e，见文件末尾的 gui_main）：列目录、点击选中、再点一次/回车进入、
+ * 上一级、复制/粘贴/删除/新建文件夹/重命名，选中 .sw 再点一次 = 运行它。文本模式（没有窗口）或加 -t 时退回
+ * 下面这个 Day 75 的目录树输出。
+ *
+ * DAY75 文本版说明：
  *
  * 不带参数：列出所有已挂载的卷，每个卷展开两层。带路径：从那里完整展开（最深 8 层）。
  *     IDE3/
@@ -85,7 +91,7 @@ static void summary(void)
     putchar('\n');
 }
 
-int main(int argc, char **argv)
+static int tree_main(int argc, char **argv)
 {
     if (argc > 1) {
         stat_t st;
@@ -106,4 +112,311 @@ int main(int argc, char **argv)
     }
     summary();
     return 0;
+}
+
+
+/* ===================== DAY77e：图形界面 ===================== */
+#define ROWH      12
+#define BTN_Y     4
+#define BTN_H     14
+#define LIST_Y    40
+#define PMAX_E    160
+
+typedef struct { const char *label; int x, w; } btn_t;
+static const btn_t g_btn[] = {
+    { "Up", 4, 28 }, { "New dir", 36, 60 }, { "Rename", 100, 52 }, { "Delete", 156, 52 }, { "Copy", 212, 36 }, { "Paste", 252, 44 },
+};
+#define NBTN ((int)(sizeof g_btn / sizeof g_btn[0]))
+enum { M_BROWSE, M_INPUT, M_CONFIRM };
+enum { A_MKDIR, A_RENAME };
+
+static int g_w, g_h;
+static char g_path[PMAX_E];                  /* "" = 卷列表 */
+static dirent_t *g_ents; static int g_n, g_sel, g_top;
+static char g_clip[PMAX_E];
+static int g_mode, g_action;
+static char g_in[32];
+static char g_msg[72];
+
+static int rows_visible(void) { int r = (g_h - LIST_Y - 16) / ROWH; return r < 1 ? 1 : r; }
+
+static void load(void)
+{
+    free(g_ents); g_ents = NULL; g_n = 0;
+    size_t cap = 16;
+    g_ents = malloc(cap * sizeof *g_ents);
+    if (!g_ents) return;
+    for (;;) {
+        if ((size_t)g_n == cap) {
+            dirent_t *nv = realloc(g_ents, cap * 2 * sizeof *nv);
+            if (!nv) break;
+            g_ents = nv; cap *= 2;
+        }
+        if (readdir(g_path, (unsigned)g_n, &g_ents[g_n]) != 1) break;
+        g_n++;
+    }
+    qsort(g_ents, (size_t)g_n, sizeof *g_ents, by_name);
+    if (g_sel >= g_n) g_sel = g_n - 1;
+    if (g_sel < 0) g_sel = 0;
+    if (g_top > g_sel) g_top = g_sel;
+}
+
+static void ensure_visible(void)
+{
+    int r = rows_visible();
+    if (g_sel < g_top) g_top = g_sel;
+    if (g_sel >= g_top + r) g_top = g_sel - r + 1;
+    if (g_top < 0) g_top = 0;
+}
+
+static void say(const char *fmt, const char *a)
+{
+    snprintf(g_msg, sizeof g_msg, fmt, a ? a : "");
+}
+
+static int sel_path(char *out, size_t cap)
+{
+    if (g_n == 0) return -1;
+    return fs_join(out, cap, g_path, g_ents[g_sel].name);
+}
+
+static void size_str(char *o, size_t cap, unsigned n)
+{
+    if (n < 1024) snprintf(o, cap, "%u B", n);
+    else if (n < 1024 * 1024) snprintf(o, cap, "%u.%u KB", n / 1024, (n % 1024) * 10 / 1024);
+    else snprintf(o, cap, "%u.%u MB", n / (1024 * 1024), (n % (1024 * 1024)) * 10 / (1024 * 1024));
+}
+
+static void draw(void)
+{
+    win_clear(WC_WIN_BODY);
+    for (int i = 0; i < NBTN; i++) {
+        win_frame(g_btn[i].x, BTN_Y, g_btn[i].w, BTN_H, WC_PANEL_BORDER);
+        win_text(g_btn[i].x + (g_btn[i].w - (int)strlen(g_btn[i].label) * 8) / 2, BTN_Y + 3, WC_TEXT, g_btn[i].label);
+    }
+    win_rect(4, 22, g_w - 8, 14, WC_POPUP_BG);
+    win_frame(4, 22, g_w - 8, 14, WC_PANEL_BORDER);
+    char pb[PMAX_E + 8];
+    snprintf(pb, sizeof pb, "%s", g_path[0] ? g_path : "(volumes)");
+    int maxc = (g_w - 16) / 8;
+    int pl = (int)strlen(pb);
+    win_text(8, 25, WC_TEXT, pl > maxc ? pb + (pl - maxc) : pb);
+    int r = rows_visible();
+    for (int i = 0; i < r && g_top + i < g_n; i++) {
+        int idx = g_top + i, y = LIST_Y + i * ROWH;
+        const dirent_t *e = &g_ents[idx];
+        int fg = WC_TEXT;
+        if (idx == g_sel) { win_rect(4, y - 1, g_w - 8, ROWH, WC_HILITE); fg = WC_HILITE_TEXT; }
+        char nm[40];
+        snprintf(nm, sizeof nm, "%s%s", e->name, e->type == DT_DIR ? "/" : "");
+        win_text(8, y + 1, fg, nm);
+        if (e->type == DT_FILE) {
+            char sz[24]; size_str(sz, sizeof sz, e->size);
+            win_text(g_w - 12 - (int)strlen(sz) * 8, y + 1, fg, sz);
+        }
+    }
+    if (g_n == 0) win_text(8, LIST_Y + 1, WC_TEXT2, "(empty)");
+    win_rect(0, g_h - 14, g_w, 14, WC_POPUP_BG);
+    char st[96];
+    if (g_mode == M_INPUT) snprintf(st, sizeof st, "%s: %s_", g_action == A_MKDIR ? "New folder" : "Rename to", g_in);
+    else if (g_mode == M_CONFIRM) snprintf(st, sizeof st, "Delete '%s'? (y/n)", g_n ? g_ents[g_sel].name : "");
+    else if (g_msg[0]) snprintf(st, sizeof st, "%s", g_msg);
+    else snprintf(st, sizeof st, "%d items%s", g_n, g_clip[0] ? "  [clipboard]" : "");
+    win_text(4, g_h - 11, WC_TEXT, st);
+    win_present();
+}
+
+static void go_up(void)
+{
+    char *s;
+    size_t n = strlen(g_path);
+    while (n > 0 && g_path[n - 1] == '/') g_path[--n] = 0;
+    s = strrchr(g_path, '/');
+    if (s) *s = 0; else g_path[0] = 0;
+    g_sel = g_top = 0; load();
+}
+
+static int launch(const char *path)
+{
+    win_close();
+    int pid = fork();
+    if (pid == 0) {
+        char *av[] = { (char *)fs_basename(path), NULL };
+        execv(path, av);
+        exit(127);
+    }
+    int st = 0;
+    if (pid > 0) wait(&st);
+    int w = g_w, h = g_h;
+    if (win_open("Explorer", &w, &h) != 0) return -1;
+    g_w = w; g_h = h;
+    if (pid < 0) say("cannot start: %s", strerror(errno));
+    else if (WIFEXITED(st) && WEXITSTATUS(st) == 127) say("cannot run '%s'", fs_basename(path));
+    else say("'%s' finished", fs_basename(path));
+    return 0;
+}
+
+static int open_sel(void)
+{
+    if (g_n == 0) return 0;
+    const dirent_t *e = &g_ents[g_sel];
+    char p[PMAX_E];
+    if (sel_path(p, sizeof p) != 0) { say("path too long%s", ""); return 0; }
+    if (e->type == DT_DIR) {
+        strcpy(g_path, p); g_sel = g_top = 0; g_msg[0] = 0; load();
+        return 0;
+    }
+    size_t l = strlen(e->name);
+    if (l > 3 && strcmp(e->name + l - 3, ".sw") == 0) return launch(p);
+    say("'%s' is not a program", e->name);
+    return 0;
+}
+
+static void do_mkdir(const char *name)
+{
+    char p[PMAX_E];
+    if (!g_path[0]) { say("cannot create a folder here%s", ""); return; }
+    if (!name[0] || strchr(name, '/')) { say("invalid name%s", ""); return; }
+    if (fs_join(p, sizeof p, g_path, name) != 0 || mkdir(p) != 0) { say("mkdir failed: %s", strerror(errno)); return; }
+    load();
+    for (int i = 0; i < g_n; i++) if (strcmp(g_ents[i].name, name) == 0) g_sel = i;
+    ensure_visible(); say("created '%s'", name);
+}
+
+static void do_rename(const char *name)
+{
+    char src[PMAX_E], dst[PMAX_E];
+    if (g_n == 0 || !g_path[0]) { say("nothing to rename%s", ""); return; }
+    if (!name[0] || strchr(name, '/')) { say("invalid name%s", ""); return; }
+    sel_path(src, sizeof src);
+    if (fs_join(dst, sizeof dst, g_path, name) != 0) { say("path too long%s", ""); return; }
+    stat_t st;
+    if (stat(dst, &st) == 0) { say("'%s' already exists", name); return; }
+    int rc;
+    if (g_ents[g_sel].type == DT_FILE) rc = rename(src, dst);
+    else rc = (fs_copy_tree("explorer", src, dst, 1) == 0 && fs_remove("explorer", src, 1, 0) == 0) ? 0 : -1;
+    if (rc != 0) { say("rename failed: %s", strerror(errno)); return; }
+    load();
+    for (int i = 0; i < g_n; i++) if (strcmp(g_ents[i].name, name) == 0) g_sel = i;
+    ensure_visible(); say("renamed to '%s'", name);
+}
+
+static void do_delete(void)
+{
+    char p[PMAX_E];
+    if (g_n == 0 || !g_path[0] || sel_path(p, sizeof p) != 0) return;
+    char nm[40]; strcpy(nm, g_ents[g_sel].name);
+    if (fs_remove("explorer", p, 1, 0) != 0) { say("delete failed: %s", strerror(errno)); return; }
+    load(); ensure_visible(); say("deleted '%s'", nm);
+}
+
+static void do_copy(void)
+{
+    if (g_n == 0 || !g_path[0]) return;
+    sel_path(g_clip, sizeof g_clip);
+    say("copied '%s'", g_ents[g_sel].name);
+}
+
+static void do_paste(void)
+{
+    if (!g_clip[0]) { say("clipboard is empty%s", ""); return; }
+    if (!g_path[0]) { say("cannot paste here%s", ""); return; }
+    stat_t st;
+    if (stat(g_clip, &st) != 0) { say("source is gone%s", ""); g_clip[0] = 0; return; }
+    char dst[PMAX_E];
+    if (fs_join(dst, sizeof dst, g_path, fs_basename(g_clip)) != 0) { say("path too long%s", ""); return; }
+    if (stat(dst, &st) == 0) {                       /* 同名：加 "_copy" */
+        char base[40]; snprintf(base, sizeof base, "%.24s_copy", fs_basename(g_clip));
+        if (fs_join(dst, sizeof dst, g_path, base) != 0 || stat(dst, &st) == 0) { say("name already used%s", ""); return; }
+    }
+    if (fs_copy_tree("explorer", g_clip, dst, 1) != 0) { say("paste failed: %s", strerror(errno)); return; }
+    load(); say("pasted '%s'", fs_basename(dst));
+}
+
+static void button(int i)
+{
+    g_msg[0] = 0;
+    switch (i) {
+    case 0: go_up(); break;
+    case 1: if (!g_path[0]) { say("cannot create a folder here%s", ""); break; } g_mode = M_INPUT; g_action = A_MKDIR; g_in[0] = 0; break;
+    case 2: if (g_n == 0 || !g_path[0]) break; g_mode = M_INPUT; g_action = A_RENAME; snprintf(g_in, sizeof g_in, "%s", g_ents[g_sel].name); break;
+    case 3: if (g_n == 0 || !g_path[0]) break; g_mode = M_CONFIRM; break;
+    case 4: do_copy(); break;
+    case 5: do_paste(); break;
+    }
+}
+
+static int gui_main(const char *start)
+{
+    g_w = 520; g_h = 300;
+    if (win_open("Explorer", &g_w, &g_h) != 0) return -1;
+    char cwd[PMAX_E];
+    if (!start && getcwd(cwd, sizeof cwd)) start = cwd;          /* 默认从当前目录开始 */
+    if (start) fs_trim(g_path, start, sizeof g_path);
+    if (g_path[0] && !fs_is_dir(g_path)) g_path[0] = 0;
+    load(); draw();
+    luma_wevent_t ev;
+    while (win_event(&ev, 0) == 1) {
+        if (ev.type == WE_CLOSE) break;
+        if (ev.type == WE_MOUSE_DOWN && g_mode == M_BROWSE) {
+            if (ev.b >= BTN_Y && ev.b < BTN_Y + BTN_H) {
+                for (int i = 0; i < NBTN; i++)
+                    if (ev.a >= g_btn[i].x && ev.a < g_btn[i].x + g_btn[i].w) button(i);
+            } else if (ev.b >= LIST_Y && ev.b < g_h - 16) {
+                int idx = g_top + (ev.b - LIST_Y) / ROWH;
+                g_msg[0] = 0;
+                if (idx < g_n) {
+                    if (idx == g_sel) { if (open_sel() != 0) break; }
+                    else g_sel = idx;
+                }
+            }
+        } else if (ev.type == WE_WHEEL && g_mode == M_BROWSE) {
+            g_top -= ev.c * 3;
+            if (g_top > g_n - rows_visible()) g_top = g_n - rows_visible();
+            if (g_top < 0) g_top = 0;
+        } else if (ev.type == WE_KEY) {
+            int k = ev.a;
+            if (g_mode == M_INPUT) {
+                size_t l = strlen(g_in);
+                if (k == '\n' || k == '\r') { g_mode = M_BROWSE; if (g_action == A_MKDIR) do_mkdir(g_in); else do_rename(g_in); }
+                else if (k == KEY_ESC) { g_mode = M_BROWSE; g_msg[0] = 0; }
+                else if ((k == 8 || k == 127) && l) g_in[l - 1] = 0;
+                else if (k >= 32 && k < 127 && l < sizeof g_in - 1) { g_in[l] = (char)k; g_in[l + 1] = 0; }
+            } else if (g_mode == M_CONFIRM) {
+                g_mode = M_BROWSE;
+                if (k == 'y' || k == 'Y') do_delete(); else say("cancelled%s", "");
+            } else {
+                g_msg[0] = 0;
+                if (k == KEY_UP && g_sel > 0) g_sel--;
+                else if (k == KEY_DOWN && g_sel + 1 < g_n) g_sel++;
+                else if (k == KEY_PGUP) g_sel = g_sel > rows_visible() ? g_sel - rows_visible() : 0;
+                else if (k == KEY_PGDN) g_sel = g_sel + rows_visible() < g_n ? g_sel + rows_visible() : (g_n ? g_n - 1 : 0);
+                else if (k == KEY_HOME) g_sel = 0;
+                else if (k == KEY_END) g_sel = g_n ? g_n - 1 : 0;
+                else if (k == '\n' || k == '\r') { if (open_sel() != 0) break; }
+                else if (k == 8 || k == KEY_LEFT) go_up();
+                else if (k == KEY_DEL) button(3);
+                else if (k == 'n' || k == 'N') button(1);
+                else if (k == 'r' || k == 'R') button(2);
+                else if (k == 'c' || k == 'C') button(4);
+                else if (k == 'v' || k == 'V') button(5);
+                ensure_visible();
+            }
+        }
+        draw();
+    }
+    win_close();
+    free(g_ents);
+    return 0;
+}
+
+int main(int argc, char **argv)
+{
+    int text = 0, a = 1;
+    if (argc > 1 && strcmp(argv[1], "-t") == 0) { text = 1; a = 2; }
+    if (!text) {
+        int r = gui_main(argc > a ? argv[a] : NULL);
+        if (r == 0) return 0;
+    }
+    return tree_main(argc - (a - 1), argv + (a - 1));
 }
