@@ -649,11 +649,11 @@ $LD -m elf_i386 -Ttext "$KERNEL_BASE" -Tbss "$KERNEL_BSS" \
     "$BUILD/window1.o" "$BUILD/window2.o" \
     "$BUILD/shell.o" \
     "$BUILD/cmd_help.o" "$BUILD/cmd_set.o" "$BUILD/cmd_clear.o" "$BUILD/cmd_version.o" \
-    "$BUILD/cmd_type.o" "$BUILD/cmd_echo.o" "$BUILD/cmd_color.o" \
-    "$BUILD/cmd_shutdown.o" "$BUILD/cmd_reboot.o" "$BUILD/cmd_ls.o" \
-    "$BUILD/cmd_create.o" \
-    "$BUILD/cmd_write.o" "$BUILD/cmd_read.o" "$BUILD/cmd_cd.o" \
-    "$BUILD/cmd_rm.o" "$BUILD/cmd_mkdir.o" "$BUILD/cmd_term.o" \
+    "$BUILD/cmd_color.o" \
+    "$BUILD/cmd_shutdown.o" "$BUILD/cmd_reboot.o" \
+    \
+    "$BUILD/cmd_write.o" "$BUILD/cmd_cd.o" \
+    "$BUILD/cmd_term.o" \
     "$BUILD/elf.o" "$BUILD/cmd_elfinfo.o" \
     "$BUILD/elf_loader.o" "$BUILD/cmd_elfload.o" "$BUILD/cmd_elfmap.o" \
     "$BUILD/elf_enter.o" "$BUILD/elf_run.o" "$BUILD/cmd_elfrun.o" \
