@@ -12,6 +12,7 @@ typedef struct {
     int  theme;                  /* CFG_UNSET, 0 = dark, 1 = light */
     int  width, height;          /* CFG_UNSET or the parsed size */
     int  desktop_icons;          /* CFG_UNSET, 0, 1 */
+    int  dock;                   /* DAY77f: CFG_UNSET, 0 left, 1 bottom, 2 right, 3 hidden */
     char hostname[32];
     int  lines, keys, errors;    /* parse statistics */
     char unknown[4][24];         /* first unknown keys */

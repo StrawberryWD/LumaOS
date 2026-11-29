@@ -147,7 +147,9 @@ void cmd_run(terminal_t *t, int argc, char **argv)
     }
 
     static char path_buf[64];
-    if (shell_resolve_path(prog, path_buf, sizeof(path_buf)) != 0) {
+    if (!strchr(prog, '/') && shell_find_program(prog, path_buf, sizeof(path_buf)) == 0) {
+        /* DAY77f: 当前目录里没有就按 PATH 找：`run hello.sw` 在哪个目录都行 */
+    } else if (shell_resolve_path(prog, path_buf, sizeof(path_buf)) != 0) {
         terminal_puts(t, "run: no mount-slot given and no "
                          "current filesystem mounted\n", TERM_COL_ERROR);
         return;

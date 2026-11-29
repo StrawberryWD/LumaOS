@@ -189,7 +189,8 @@ int          desk_icon_count = 0;
 /* Stage 3: theme + settings-owned toggles (definitions; declared extern
  * in gui.h so window2.c and this file share one copy). */
 int g_theme_light        = 1;   /* default: light theme */
-int g_show_desktop_icons = 1;
+int g_show_desktop_icons = 0;       /* DAY77f: off by default (the dock is the one launcher) */
+int g_dock_pos = DOCK_LEFT;          /* DAY77f: Settings -> Dock */
 int g_opacity_sim        = 0;
 
 /* ===== Z-ORDER array =====
@@ -405,12 +406,35 @@ int g_screen_w = 800, g_screen_h = 450;
 /* Window geometry helper: keep a window inside the desktop area. */
 static void gui_fit_rect(int *x, int *y, int *w, int *h)
 {
-    if (*w > SCREEN_W - DOCK_W) *w = SCREEN_W - DOCK_W;
-    if (*h > SCREEN_H - MENUBAR_H) *h = SCREEN_H - MENUBAR_H;
-    if (*x + *w > SCREEN_W) *x = SCREEN_W - *w;
-    if (*y + *h > SCREEN_H) *y = SCREEN_H - *h;
-    if (*x < DOCK_W) *x = DOCK_W;
-    if (*y < MENUBAR_H) *y = MENUBAR_H;
+    if (*w > DESK_W) *w = DESK_W;
+    if (*h > DESK_H) *h = DESK_H;
+    if (*x + *w > DESK_X + DESK_W) *x = DESK_X + DESK_W - *w;
+    if (*y + *h > DESK_Y + DESK_H) *y = DESK_Y + DESK_H - *h;
+    if (*x < DESK_X) *x = DESK_X;
+    if (*y < DESK_Y) *y = DESK_Y;
+}
+
+/* Re-fit every window after the desktop rectangle changed (resolution or dock position).
+ * old_dw/old_dh = the OLD desktop size: a window that covered it keeps covering the new one. */
+static void gui_refit_windows(int old_dw, int old_dh)
+{
+    for (int i = 0; i < MAX_WINDOWS; i++) {
+        gui_window_t *wd = &windows[i];
+        if (wd->w <= 0 || wd->h <= 0) continue;
+        if (win_maximized[i] || (wd->w >= old_dw - 16 && wd->h >= old_dh - 16)) {
+            /* "covers the desktop" stays covering the desktop */
+            if (win_maximized[i]) {
+                wd->x = DESK_X; wd->y = DESK_Y; wd->w = DESK_W; wd->h = DESK_H;
+            } else {
+                wd->x = DESK_X + 4; wd->y = DESK_Y + 4;
+                wd->w = DESK_W - 8; wd->h = DESK_H - 8;
+            }
+        } else {
+            gui_fit_rect(&wd->x, &wd->y, &wd->w, &wd->h);
+        }
+        if (win_saved_w[i] > 0) gui_fit_rect(&win_saved_x[i], &win_saved_y[i], &win_saved_w[i], &win_saved_h[i]);
+    }
+    g_terminal.redraw_needed = 1;
 }
 
 extern int mouse_x, mouse_y;
@@ -421,27 +445,25 @@ int gui_set_resolution(int w, int h)
     if (vga_set_resolution(w, h) != 0) return -1;
     g_screen_w = w; g_screen_h = h;
 
-    int old_dw = ow - DOCK_W, old_dh = oh - MENUBAR_H;
-    for (int i = 0; i < MAX_WINDOWS; i++) {
-        gui_window_t *wd = &windows[i];
-        if (wd->w <= 0 || wd->h <= 0) continue;
-        if (win_maximized[i] || (wd->w >= old_dw - 16 && wd->h >= old_dh - 16)) {
-            /* "covers the desktop" stays covering the desktop */
-            if (win_maximized[i]) {
-                wd->x = DESK_X; wd->y = DESK_Y; wd->w = DESK_W; wd->h = DESK_H;
-            } else {
-                wd->x = DOCK_W + 4; wd->y = MENUBAR_H + 4;
-                wd->w = SCREEN_W - DOCK_W - 8; wd->h = SCREEN_H - MENUBAR_H - 8;
-            }
-        } else {
-            gui_fit_rect(&wd->x, &wd->y, &wd->w, &wd->h);
-        }
-        if (win_saved_w[i] > 0) gui_fit_rect(&win_saved_x[i], &win_saved_y[i], &win_saved_w[i], &win_saved_h[i]);
-    }
+    int dock_side = (g_dock_pos == DOCK_LEFT || g_dock_pos == DOCK_RIGHT) ? DOCK_W : 0;
+    int dock_bot  = (g_dock_pos == DOCK_BOTTOM) ? DOCK_H : 0;
+    gui_refit_windows(ow - dock_side, oh - MENUBAR_H - dock_bot);
+    gui_dock_layout();
     if (mouse_x >= SCREEN_W) mouse_x = SCREEN_W - 1;
     if (mouse_y >= SCREEN_H) mouse_y = SCREEN_H - 1;
     g_terminal.redraw_needed = 1;
     return 0;
+}
+
+/* DAY77f: move the dock (0 left, 1 bottom, 2 right, 3 hidden). The desktop rectangle changes, so every window is
+ * re-fitted: a maximized window follows the new rectangle, the others are only nudged back inside it. */
+void gui_set_dock_pos(int pos)
+{
+    if (pos < DOCK_LEFT || pos > DOCK_HIDDEN || pos == g_dock_pos) return;
+    int old_dw = DESK_W, old_dh = DESK_H;
+    g_dock_pos = pos;
+    gui_dock_layout();
+    gui_refit_windows(old_dw, old_dh);
 }
 
 /* ===== gui_clip ===== */
@@ -580,6 +602,8 @@ void gui_fill_disc(int cx, int cy, int r, unsigned char c)
 #define ICON_INFO    1
 #define ICON_SET     2
 #define ICON_NEWTERM 3
+#define ICON_FILES   4          /* DAY77f: folder  (explorer.sw) */
+#define ICON_TEXT    5          /* DAY77f: page with lines (textpad.sw) */
 
 /* One app icon: tile + glyph, centred in an s x s square at (x,y). The
  * glyph is drawn from primitives around the tile centre, so the same code
@@ -588,7 +612,8 @@ static void gui_draw_app_icon(int kind, int x, int y, int s)
 {
     unsigned char bg = (kind == ICON_TERM) ? COL_ICON_TERM
                      : (kind == ICON_INFO) ? COL_ICON_INFO
-                     : (kind == ICON_SET)  ? COL_ICON_SET : COL_ICON_NEW;
+                     : (kind == ICON_SET)  ? COL_ICON_SET
+                     : (kind == ICON_FILES) ? COL_ICON_INFO : (kind == ICON_TEXT) ? COL_ICON_NEW : COL_ICON_NEW;
     gui_draw_tile(x, y, s, bg);
     int cx = x + s / 2, cy = y + s / 2;
     unsigned char g = COL_ICON_GLYPH;
@@ -610,6 +635,14 @@ static void gui_draw_app_icon(int kind, int x, int y, int s)
             vga_draw_rect(cx + tp[i][0] - 1, cy + tp[i][1] - 1, 3, 3, g);   /* teeth */
         gui_fill_disc(cx, cy, 7, g);                                        /* body  */
         gui_fill_disc(cx, cy, 3, bg);                                       /* hole  */
+    } else if (kind == ICON_FILES) {                         /* folder: tab + body */
+        vga_draw_rect(cx - 11, cy - 7, 9, 3, g);
+        vga_draw_rect(cx - 11, cy - 4, 22, 14, g);
+        vga_draw_rect(cx - 9, cy - 1, 18, 9, bg);
+    } else if (kind == ICON_TEXT) {                          /* page with text lines */
+        vga_draw_rect(cx - 8, cy - 10, 16, 20, g);
+        vga_draw_rect(cx - 6, cy - 8, 12, 16, bg);
+        for (int i = 0; i < 4; i++) vga_draw_rect(cx - 4, cy - 5 + i * 4, 8, 2, g);
     } else {                                                 /* new terminal: frame + plus */
         vga_draw_hline(cx - 11, cy - 9, 22, g);
         vga_draw_hline(cx - 11, cy + 9, 22, g);
@@ -623,16 +656,13 @@ static void gui_draw_app_icon(int kind, int x, int y, int s)
 /* ===== popup menus (macOS-style, table driven) ===== */
 enum {
     A_NONE = 0, A_ABOUT, A_SETTINGS, A_SHUTDOWN, A_REBOOT, A_NEWTERM,
-    A_CLOSEWIN, A_MINWIN, A_ZOOMWIN, A_OPEN_TERM, A_OPEN_INFO, A_OPEN_SET,
-    A_HELP, A_VERSION
+    A_CLOSEWIN, A_MINWIN, A_ZOOMWIN, A_HELP, A_VERSION
 };
 typedef struct { const char *label; int act; } mitem_t;      /* label "-" = separator */
 
 #define MENU_LOGO  1
 #define MENU_APP   2
-#define MENU_PROG  3
-#define MENU_HELP  4
-#define MENU_POWER 5
+#define MENU_HELP  3          /* DAY77f: the Programs menu and the power menu are gone (dock + logo menu cover them) */
 #define MENU_ITEM_H 15
 #define MENU_SEP_H  7
 
@@ -640,19 +670,14 @@ static const mitem_t menu_logo[]  = { {"About LumaOS", A_ABOUT}, {"System Settin
                                       {"-", 0}, {"Shut Down", A_SHUTDOWN}, {"Restart", A_REBOOT} };
 static const mitem_t menu_app[]   = { {"New Terminal", A_NEWTERM}, {"-", 0}, {"Minimize", A_MINWIN},
                                       {"Zoom", A_ZOOMWIN}, {"Close Window", A_CLOSEWIN} };
-static const mitem_t menu_prog[]  = { {"Terminal", A_OPEN_TERM}, {"Info", A_OPEN_INFO},
-                                      {"Settings", A_OPEN_SET}, {"-", 0}, {"New Terminal", A_NEWTERM} };
 static const mitem_t menu_help[]  = { {"Help", A_HELP}, {"Version", A_VERSION} };
-static const mitem_t menu_power[] = { {"Shut Down", A_SHUTDOWN}, {"Restart", A_REBOOT} };
 
 static const mitem_t *menu_items(int m, int *n)
 {
     switch (m) {
     case MENU_LOGO:  *n = 5; return menu_logo;
     case MENU_APP:   *n = 5; return menu_app;
-    case MENU_PROG:  *n = 5; return menu_prog;
-    case MENU_HELP:  *n = 2; return menu_help;
-    default:         *n = 2; return menu_power;
+    default:         *n = 2; return menu_help;
     }
 }
 
@@ -661,7 +686,6 @@ static int popup_menu = 0;          /* 0 = none, MENU_* otherwise */
 
 /* ---- menu-bar geometry (recomputed from the active window's title) ---- */
 #define MB_LOGO_W   78
-#define NEWTERM_BTN_W 124
 static char app_name[24];
 
 static void menubar_app_name(void)
@@ -678,14 +702,11 @@ static void menubar_title_rect(int m, int *x, int *w)
 {
     int ax = MB_LOGO_W + 6;
     int aw = (int)strlen(app_name) * 8 + 14;
-    int px = ax + aw;
-    int pw = 8 * 8 + 14;
-    int hx = px + pw;
+    int hx = ax + aw;
     int hw = 4 * 8 + 14;
     switch (m) {
     case MENU_LOGO: *x = 0;  *w = MB_LOGO_W; break;
     case MENU_APP:  *x = ax; *w = aw; break;
-    case MENU_PROG: *x = px; *w = pw; break;
     default:        *x = hx; *w = hw; break;
     }
 }
@@ -699,8 +720,6 @@ static int menubar_menu_at(int x)
     return 0;
 }
 
-#define POWER_X   (SCREEN_W - 26)
-#define NEWBTN_X  (POWER_X - 8 - NEWTERM_BTN_W)
 
 /* popup rectangle of menu m */
 static void popup_rect(int m, int *px, int *py, int *pw, int *ph)
@@ -715,8 +734,7 @@ static void popup_rect(int m, int *px, int *py, int *pw, int *ph)
     *pw = maxl * 8 + 26;
     *ph = h;
     *py = MENUBAR_H;
-    if (m == MENU_POWER) { *px = SCREEN_W - *pw - 4; }
-    else { int tw; menubar_title_rect(m, px, &tw); if (*px < 4) *px = 4; }
+    { int tw; menubar_title_rect(m, px, &tw); if (*px < 4) *px = 4; }
 }
 
 /* which item index is at (x,y) inside popup m, -1 if none/separator */
@@ -762,7 +780,7 @@ static void popup_draw(int m)
 }
 
 /* ===== MenuBar (macOS-style) =====
- *   [logo] LumaOS | <App name, bold> | Programs | Help        ...   [+ New Terminal]  mode  (power)
+ *   [logo] LumaOS | <App name, bold> | Help        ...   mode
  * The bar is translucent (blended over the wallpaper). The title of the open
  * menu is highlighted; the bold item is the active window's title. */
 void gui_draw_menubar(void)
@@ -779,7 +797,6 @@ void gui_draw_menubar(void)
     }
     unsigned char t_logo = (popup_menu == MENU_LOGO) ? COL_MENU_HILITE_TEXT : COL_MENUTEXT;
     unsigned char t_app  = (popup_menu == MENU_APP)  ? COL_MENU_HILITE_TEXT : COL_MENUTEXT;
-    unsigned char t_prog = (popup_menu == MENU_PROG) ? COL_MENU_HILITE_TEXT : COL_MENUTEXT;
     unsigned char t_help = (popup_menu == MENU_HELP) ? COL_MENU_HILITE_TEXT : COL_MENUTEXT;
 
     /* logo: small rounded tile with an "L" */
@@ -791,44 +808,70 @@ void gui_draw_menubar(void)
     int x, w;
     menubar_title_rect(MENU_APP, &x, &w);
     gui_draw_text_bold(x + 7, 6, app_name, t_app);
-    menubar_title_rect(MENU_PROG, &x, &w);
-    vga_draw_string(x + 7, 6, "Programs", t_prog);
     menubar_title_rect(MENU_HELP, &x, &w);
     vga_draw_string(x + 7, 6, "Help", t_help);
 
-    /* right side: [+ New Terminal] button, display mode, power */
-    int hot = (mouse_y < MENUBAR_H && mouse_x >= NEWBTN_X && mouse_x < NEWBTN_X + NEWTERM_BTN_W);
-    gui_round_rect(NEWBTN_X, 2, NEWTERM_BTN_W, MENUBAR_H - 4, 7, hot ? COL_MENU_HILITE : COL_ICON_NEW);   /* pill button */
-    vga_draw_string(NEWBTN_X + 14, 6, "+ New Terminal", COL_MENU_HILITE_TEXT);
-
+    /* right side: only the display mode (DAY77f: the "+ New Terminal" button and the power icon were duplicates
+     * of the App menu / logo menu entries and were removed) */
     char *mode = vga_gfx_is_svga() ? "SVGA 32bpp" : "BGA 8bpp";
-    vga_draw_string(NEWBTN_X - 10 - (int)strlen(mode) * 8, 6, mode, COL_TEXT_SECONDARY);
-
-    /* power glyph: ring + stem */
-    unsigned char pc = (popup_menu == MENU_POWER) ? COL_LRED : COL_MENUTEXT;
-    vga_draw_circle(POWER_X + 8, 11, 5, pc);
-    vga_draw_circle(POWER_X + 8, 11, 4, pc);
-    vga_draw_rect(POWER_X + 7, 3, 2, 8, pc);
+    vga_draw_string(SCREEN_W - 10 - (int)strlen(mode) * 8, 6, mode, COL_TEXT_SECONDARY);
 
     if (popup_menu) popup_draw(popup_menu);
 }
 
-/* ===== Dock (left) ===== */
-#define DOCK_ICON_Y0   (MENUBAR_H + 10)
+/* ===== Dock (DAY77f: left / bottom / right / hidden, Settings -> Dock) =====
+ * One launcher for everything: Terminal, Files, Text, Info, Settings. Icons are laid out by gui_dock_layout()
+ * for the current g_dock_pos; hit-testing, drawing, the tooltip and the "running" marker all follow it. */
 #define DOCK_ICON_STEP (DOCK_ICON_SZ + 10)
+
+static void dock_rect(int *x, int *y, int *w, int *h)
+{
+    switch (g_dock_pos) {
+    case DOCK_BOTTOM: *x = 0; *y = SCREEN_H - DOCK_H; *w = SCREEN_W; *h = DOCK_H; break;
+    case DOCK_RIGHT:  *x = SCREEN_W - DOCK_W; *y = MENUBAR_H; *w = DOCK_W; *h = SCREEN_H - MENUBAR_H; break;
+    case DOCK_HIDDEN: *x = *y = *w = *h = 0; break;
+    default:          *x = 0; *y = MENUBAR_H; *w = DOCK_W; *h = SCREEN_H - MENUBAR_H; break;
+    }
+}
+
+static int dock_contains(int x, int y)
+{
+    int dx, dy, dw, dh; dock_rect(&dx, &dy, &dw, &dh);
+    return dw > 0 && x >= dx && x < dx + dw && y >= dy && y < dy + dh;
+}
+
+void gui_dock_layout(void)
+{
+    int dx, dy, dw, dh; dock_rect(&dx, &dy, &dw, &dh);
+    int total = DOCK_APPS * DOCK_ICON_STEP - 10;
+    for (int i = 0; i < DOCK_APPS; i++) {
+        if (g_dock_pos == DOCK_BOTTOM) {
+            dock_items[i].x = (SCREEN_W - total) / 2 + i * DOCK_ICON_STEP;
+            dock_items[i].y = dy + (DOCK_H - DOCK_ICON_SZ) / 2;
+        } else {
+            dock_items[i].x = dx + (DOCK_W - DOCK_ICON_SZ) / 2;
+            dock_items[i].y = MENUBAR_H + 10 + i * DOCK_ICON_STEP;
+        }
+    }
+}
 
 static int dock_hover_item(int x, int y)
 {
-    if (x < 0 || x >= DOCK_W) return -1;
+    if (!dock_contains(x, y)) return -1;
     for (int i = 0; i < DOCK_APPS; i++)
-        if (y >= dock_items[i].y && y < dock_items[i].y + DOCK_ICON_SZ) return i;
+        if (x >= dock_items[i].x - 3 && x < dock_items[i].x + DOCK_ICON_SZ + 3 &&
+            y >= dock_items[i].y - 3 && y < dock_items[i].y + DOCK_ICON_SZ + 3) return i;
     return -1;
 }
 
 void gui_draw_dock(void)
 {
-    vga_draw_rect(0, MENUBAR_H, DOCK_W, SCREEN_H - MENUBAR_H, COL_DOCK_BG);
-    vga_draw_vline(DOCK_W - 1, MENUBAR_H, SCREEN_H - MENUBAR_H, COL_PANEL_BORDER);
+    if (g_dock_pos == DOCK_HIDDEN) return;
+    int dx, dy, dw, dh; dock_rect(&dx, &dy, &dw, &dh);
+    vga_draw_rect(dx, dy, dw, dh, COL_DOCK_BG);
+    if (g_dock_pos == DOCK_LEFT)        vga_draw_vline(dx + dw - 1, dy, dh, COL_PANEL_BORDER);
+    else if (g_dock_pos == DOCK_RIGHT)  vga_draw_vline(dx, dy, dh, COL_PANEL_BORDER);
+    else                                vga_draw_hline(dx, dy, dw, COL_PANEL_BORDER);
 
     int hov = dock_hover_item(mouse_x, mouse_y);
 
@@ -839,9 +882,6 @@ void gui_draw_dock(void)
         int minimized = (wid >= 0 && (windows[wid].flags & WIN_MINIMIZED));
         int focused   = (wid >= 0 && wid == active_window && open && !minimized);
 
-        if (i == DOCK_APP_NEW)    /* separator above the "new terminal" button */
-            vga_draw_hline(8, d->y - 9, DOCK_W - 16, COL_PANEL_BORDER);
-
         if (focused)
             gui_round_rect(d->x - 4, d->y - 4, DOCK_ICON_SZ + 8, DOCK_ICON_SZ + 8, 14, COL_DOCK_HILITE);   /* active pill */
 
@@ -851,16 +891,24 @@ void gui_draw_dock(void)
         if (minimized)
             gui_round_rect_ex(d->x, d->y, DOCK_ICON_SZ, DOCK_ICON_SZ, DOCK_ICON_SZ / 3, COL_DOCK_BG, 120, 1, 1);
 
-        /* "running" marker on the left edge */
-        if (open)
-            vga_draw_rect(0, d->y + DOCK_ICON_SZ / 2 - 5, 3, 10, COL_MENU_HILITE);   /* rail indicator */
+        /* "running" marker on the screen-edge side of the dock */
+        if (open) {
+            if (g_dock_pos == DOCK_BOTTOM)     vga_draw_rect(d->x + DOCK_ICON_SZ / 2 - 5, SCREEN_H - 3, 10, 3, COL_MENU_HILITE);
+            else if (g_dock_pos == DOCK_RIGHT) vga_draw_rect(SCREEN_W - 3, d->y + DOCK_ICON_SZ / 2 - 5, 3, 10, COL_MENU_HILITE);
+            else                               vga_draw_rect(0, d->y + DOCK_ICON_SZ / 2 - 5, 3, 10, COL_MENU_HILITE);
+        }
     }
 
-    /* tooltip for the hovered icon */
+    /* tooltip for the hovered icon: on the desktop side of the icon */
     if (hov >= 0) {
         dock_item_t *d = &dock_items[hov];
         int tw = (int)strlen(d->label) * 8 + 12;
-        int tx = DOCK_W + 4, ty = d->y + DOCK_ICON_SZ / 2 - 8;
+        int tx, ty;
+        if (g_dock_pos == DOCK_BOTTOM)      { tx = d->x + DOCK_ICON_SZ / 2 - tw / 2; ty = dy - 20; }
+        else if (g_dock_pos == DOCK_RIGHT)  { tx = dx - tw - 4; ty = d->y + DOCK_ICON_SZ / 2 - 8; }
+        else                                { tx = dx + dw + 4; ty = d->y + DOCK_ICON_SZ / 2 - 8; }
+        if (tx < 2) tx = 2;
+        if (tx + tw > SCREEN_W - 2) tx = SCREEN_W - 2 - tw;
         gui_draw_shadow_r(tx, ty, tw, 16, 5);
         gui_round_rect(tx, ty, tw, 16, 5, COL_PANEL_BORDER);
         gui_round_rect(tx + 1, ty + 1, tw - 2, 14, 4, COL_POPUP_BG);
@@ -1613,9 +1661,9 @@ void gui_init(void)
 
     /* Window 0: Terminal — covers most of desktop */
     gui_window_init(WIN_TERMINAL,
-                    DOCK_W + 4, MENUBAR_H + 4,
-                    SCREEN_W - DOCK_W - 8,
-                    SCREEN_H - MENUBAR_H - 8,
+                    DESK_X + 4, DESK_Y + 4,
+                    DESK_W - 8,
+                    DESK_H - 8,
                     "Terminal", WIN_HAS_TERM);
     terminal_init(&g_terminal);
     terminal_puts(&g_terminal, "LumaOS 5.0\n", TERM_COL_INFO);
@@ -1631,39 +1679,42 @@ void gui_init(void)
     /* Ids GUI_EXTRA_FIRST.. are the dynamic Terminal slots (PRE-3): empty
      * until gui_window_new_terminal() fills them. */
 
-    /* Dock items (PRE-4: 4 icons; the 4th is the "+" New Terminal button,
-     * win_id = -1, with a separator above it). Labels double as tooltips. */
-    static const char *dock_labels[DOCK_APPS] = { "Terminal", "Info", "Settings", "New Terminal" };
-    static const int   dock_wins[DOCK_APPS]   = { WIN_TERMINAL, WIN_INFO, WIN_SETTINGS, -1 };
+    /* Dock items (DAY77f): the single launcher. win_id >= 0 = a window; DOCK_ACT_* = run a .sw program. Positions are
+     * set by gui_dock_layout() for the current dock side. Labels double as tooltips. */
+    static const char *dock_labels[DOCK_APPS] = { "Terminal", "Files", "Text Editor", "Info", "Settings" };
+    static const int   dock_wins[DOCK_APPS]   = { WIN_TERMINAL, DOCK_ACT_FILES, DOCK_ACT_TEXT, DOCK_ACT_INFO, WIN_SETTINGS };
+    static const int   dock_icons[DOCK_APPS]  = { ICON_TERM, ICON_FILES, ICON_TEXT, ICON_INFO, ICON_SET };
     for (int i = 0; i < DOCK_APPS; i++) {
-        dock_items[i].app_id = i;                         /* app_id == ICON_* kind */
-        dock_items[i].x      = (DOCK_W - DOCK_ICON_SZ) / 2;
-        dock_items[i].y      = DOCK_ICON_Y0 + i * DOCK_ICON_STEP + (i == DOCK_APP_NEW ? 10 : 0);
+        dock_items[i].app_id = dock_icons[i];             /* app_id == ICON_* kind */
         dock_items[i].win_id = dock_wins[i];
         int k = 0;
         while (dock_labels[i][k] && k < 15) { dock_items[i].label[k] = dock_labels[i][k]; k++; }
         dock_items[i].label[k] = 0;
     }
+    gui_dock_layout();
 
-    /* Desktop icons: same four apps, stacked down the left edge. `color`
-     * carries the ICON_* kind (see gui_draw_desktop_icon). */
-    static const char *desk_labels[4] = { "Terminal", "Info", "Settings", "New Term" };
-    static const int   desk_wins[4]   = { WIN_TERMINAL, WIN_INFO, WIN_SETTINGS, DESK_ACTION_NEWTERM };
+    /* Desktop icons (optional, Settings -> Show Desktop Icons; off by default): same launcher entries as the dock. */
+    static const char *desk_labels[4] = { "Terminal", "Files", "Info", "Settings" };
+    static const int   desk_wins[4]   = { WIN_TERMINAL, DOCK_ACT_FILES, DOCK_ACT_INFO, WIN_SETTINGS };
+    static const int   desk_kinds[4]  = { ICON_TERM, ICON_FILES, ICON_INFO, ICON_SET };
     desk_icon_count = 0;
     for (int i = 0; i < 4; i++) {
         desk_icon_t *ic = &desk_icons[desk_icon_count++];
         ic->x       = DESK_X + 20;
         ic->y       = DESK_Y + 14 + i * (DESK_ICON_SZ + DESK_ICON_GAP + 14);
         ic->win_id  = desk_wins[i];
-        ic->color   = (unsigned char)i;
+        ic->color   = (unsigned char)desk_kinds[i];
         ic->visible = 1;
         int k = 0;
         while (desk_labels[i][k] && k < 15) { ic->label[k] = desk_labels[i][k]; k++; }
         ic->label[k] = 0;
     }
 
-    /* Terminal has first focus */
-    gui_window_focus(WIN_TERMINAL);
+    /* DAY77f: boot to a clean desktop - no window is open (the terminal is opened from the dock, the app menu or
+     * Ctrl+T). The terminal object itself exists and collects output as before. */
+    windows[WIN_TERMINAL].flags &= (unsigned char)~WIN_VISIBLE;
+    active_window = -1;
+
 
     prev_mx=mouse_x; prev_my=mouse_y; prev_ml=0; prev_mr=0;
     drag_win=-1; resize_win=-1; popup_menu=0;
@@ -1707,7 +1758,7 @@ static void modal_chip_rect(int *x, int *y, int *w, int *h)
     int n = (int)strlen(modal_title);
     if (n > 30) n = 30;
     *w = n * 8 + 28; *h = MODAL_CHIP_H;
-    *x = DESK_X + 8; *y = SCREEN_H - MODAL_CHIP_H - 6;
+    *x = DESK_X + 8; *y = DESK_Y + DESK_H - MODAL_CHIP_H - 6;
 }
 
 void gui_modal_open(const char *title, int w, int h,
@@ -1948,6 +1999,18 @@ void gui_modal_pump(void)
     }
 }
 
+static void gui_menu_open_window(int wid);
+
+/* DAY77f: run a user program from the GUI (dock, desktop icon). Same path as a typed command: the shell finds the .sw via
+ * PATH, the program draws into its own user window (Day 77d) and the call returns when it exits. Output goes to the
+ * main terminal buffer (visible when the Terminal window is open). */
+int gui_launch_program(const char *cmd)
+{
+    terminal_run_command(&g_terminal, cmd);
+    g_terminal.redraw_needed = 1;
+    return 0;
+}
+
 /* ===== gui_handle_key ===== */
 void gui_handle_key(unsigned char key)
 {
@@ -1960,6 +2023,7 @@ void gui_handle_key(unsigned char key)
      * of truth for keyboard focus (kept in sync with z_order top by
      * gui_window_focus()), so this routing can never point at a
      * window that isn't actually the visible top window. */
+    if (key == 0x14) { gui_menu_open_window(WIN_TERMINAL); return; }   /* DAY77f: Ctrl+T = open/focus the Terminal */
     terminal_t *act_t = (active_window >= 0) ? gui_terminal_of(active_window) : (terminal_t *)0;
     if (act_t)
         terminal_handle_key(act_t, key);        /* PRE-3: main OR extra terminal */
@@ -1991,7 +2055,7 @@ void gui_handle_wheel(int x, int y, int wheel_delta)
     int lines = (wheel_delta < 0) ? 3 : -3;
 
     /* Ignore wheel events over the menu bar / dock — nothing scrolls there */
-    if (y < MENUBAR_H || x < DOCK_W) return;
+    if (y < MENUBAR_H || dock_contains(x, y)) return;
 
     /* Find topmost visible, non-minimized window under the cursor */
     for (int zi = z_order_count - 1; zi >= 0; zi--) {
@@ -2091,23 +2155,16 @@ static void gui_do_new_terminal(void)
 static void gui_menu_action(int act)
 {
     switch (act) {
-    case A_ABOUT:     gui_menu_open_window(WIN_INFO);     break;
-    case A_SETTINGS:
-    case A_OPEN_SET:  gui_menu_open_window(WIN_SETTINGS); break;
-    case A_OPEN_TERM: gui_menu_open_window(WIN_TERMINAL); break;
-    case A_OPEN_INFO: gui_menu_open_window(WIN_INFO);     break;
+    case A_ABOUT:     gui_launch_program("info");         break;
+    case A_SETTINGS:  gui_menu_open_window(WIN_SETTINGS); break;
     case A_SHUTDOWN:  sys_shutdown(); break;
     case A_REBOOT:    sys_reboot();   break;
     case A_NEWTERM:   gui_do_new_terminal(); break;
     case A_CLOSEWIN:  if (active_window >= 0) gui_close_window(active_window);    break;
     case A_MINWIN:    if (active_window >= 0) gui_minimize_window(active_window); break;
     case A_ZOOMWIN:   if (active_window >= 0) gui_toggle_maximize(active_window); break;
-    case A_HELP:
-    case A_VERSION:
-        /* surface the Shell's own output: open the Terminal, run the command */
-        gui_menu_open_window(WIN_TERMINAL);
-        terminal_run_command(&g_terminal, act == A_HELP ? "help" : "version");
-        break;
+    case A_HELP:      gui_launch_program("help");    break;
+    case A_VERSION:   gui_launch_program("version"); break;
     default: break;
     }
 }
@@ -2128,7 +2185,7 @@ void gui_handle_mouse(int x, int y, int left, int right)
         int hd = dock_hover_item(x, y);
         if (hd != last_hover) { last_hover = hd; g_terminal.redraw_needed = 1; }
         if (popup_menu) g_terminal.redraw_needed = 1;
-        if (y < MENUBAR_H) g_terminal.redraw_needed = 1;   /* New Terminal button hover */
+        if (y < MENUBAR_H) g_terminal.redraw_needed = 1;   /* menu title hover */
     }
 
     /* ---- Active resize: highest priority while in progress (④ NEW) ---- */
@@ -2154,12 +2211,10 @@ void gui_handle_mouse(int x, int y, int left, int right)
         if (left) {
             int nx = x - drag_off_x;
             int ny = y - drag_off_y;
-            if (nx < DOCK_W)    nx = DOCK_W;
-            if (ny < MENUBAR_H) ny = MENUBAR_H;
-            if (nx + windows[drag_win].w > SCREEN_W)
-                nx = SCREEN_W - windows[drag_win].w;
-            if (ny + windows[drag_win].h > SCREEN_H)
-                ny = SCREEN_H - windows[drag_win].h;
+            if (nx + windows[drag_win].w > DESK_X + DESK_W) nx = DESK_X + DESK_W - windows[drag_win].w;
+            if (ny + windows[drag_win].h > DESK_Y + DESK_H) ny = DESK_Y + DESK_H - windows[drag_win].h;
+            if (nx < DESK_X) nx = DESK_X;
+            if (ny < DESK_Y) ny = DESK_Y;
             windows[drag_win].x = nx;
             windows[drag_win].y = ny;
             g_terminal.redraw_needed = 1;
@@ -2180,12 +2235,7 @@ void gui_handle_mouse(int x, int y, int left, int right)
             }
             return;
         }
-        if (x >= POWER_X) {
-            popup_menu = (popup_menu == MENU_POWER) ? 0 : MENU_POWER;
-        } else if (x >= NEWBTN_X && x < NEWBTN_X + NEWTERM_BTN_W) {
-            popup_menu = 0;
-            gui_do_new_terminal();
-        } else {
+        {
             int m = menubar_menu_at(x);
             popup_menu = (m && m != popup_menu) ? m : 0;
         }
@@ -2207,17 +2257,16 @@ void gui_handle_mouse(int x, int y, int left, int right)
     }
 
     /* ---- Dock ---- */
-    if (x < DOCK_W) {
+    if (dock_contains(x, y)) {
         if (!click) return;
         popup_menu = 0;
-        for (int i = 0; i < DOCK_APPS; i++) {
-            dock_item_t *d = &dock_items[i];
-            if (y >= d->y && y < d->y + DOCK_ICON_SZ) {
-                int wid = d->win_id;
-                if (wid < 0) {                         /* "+" : new terminal */
-                    gui_do_new_terminal();
-                    break;
-                }
+        int hi = dock_hover_item(x, y);
+        if (hi >= 0) {
+            int wid = dock_items[hi].win_id;
+            if (wid == DOCK_ACT_FILES) { gui_launch_program("explorer"); }
+            else if (wid == DOCK_ACT_INFO) { gui_launch_program("info"); }
+            else if (wid == DOCK_ACT_TEXT) { gui_launch_program("textpad untitled.txt"); }
+            else if (wid >= 0) {
                 if (!(windows[wid].flags & WIN_VISIBLE)) {
                     windows[wid].flags |= WIN_VISIBLE;
                     windows[wid].flags &= (unsigned char)~WIN_MINIMIZED;
@@ -2227,12 +2276,12 @@ void gui_handle_mouse(int x, int y, int left, int right)
                     gui_window_focus(wid);
                 } else if (wid == active_window) {
                     windows[wid].flags |= WIN_MINIMIZED;
+                    gui_focus_topmost();
                 } else {
                     gui_window_focus(wid);
                 }
-                g_terminal.redraw_needed=1;
-                break;
             }
+            g_terminal.redraw_needed = 1;
         }
         return;
     }
@@ -2287,8 +2336,8 @@ void gui_handle_mouse(int x, int y, int left, int right)
                      * centred under the cursor (Windows behaviour) */
                     int rw = win_saved_w[i], rh = win_saved_h[i];
                     int rx = x - rw / 2;
-                    if (rx < DOCK_W) rx = DOCK_W;
-                    if (rx + rw > SCREEN_W) rx = SCREEN_W - rw;
+                    if (rx + rw > DESK_X + DESK_W) rx = DESK_X + DESK_W - rw;
+                    if (rx < DESK_X) rx = DESK_X;
                     w->x = rx; w->y = y - TITLEBAR_H / 2;
                     if (w->y < MENUBAR_H) w->y = MENUBAR_H;
                     w->w = rw; w->h = rh;
@@ -2322,7 +2371,8 @@ void gui_handle_mouse(int x, int y, int left, int right)
                 if (!ic->visible) continue;
                 if (x >= ic->x - 8 && x < ic->x + DESK_ICON_SZ + 8 &&
                     y >= ic->y && y < ic->y + DESK_ICON_SZ + 18) {
-                    if (ic->win_id == DESK_ACTION_NEWTERM) { gui_do_new_terminal(); return; }
+                    if (ic->win_id == DOCK_ACT_FILES) { gui_launch_program("explorer"); return; }
+                    if (ic->win_id == DOCK_ACT_INFO)  { gui_launch_program("info"); return; }
                     if (ic->win_id < 0) return;
                     gui_menu_open_window(ic->win_id);
                     return;

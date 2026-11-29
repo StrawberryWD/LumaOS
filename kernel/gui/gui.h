@@ -45,7 +45,8 @@ int  gui_set_resolution(int w, int h);   /* 0 = ok; re-fits every window */
 
 /* ===== UI Layout ===== */
 #define MENUBAR_H      20      /* top menu bar height (px) */
-#define DOCK_W         48      /* left dock width (px) */
+#define DOCK_W         48      /* dock width when it is on the left/right (px) */
+#define DOCK_H         48      /* dock height when it is at the bottom (px) */
 #define DOCK_ICON_SZ   36      /* dock icon square size */
 #define TITLEBAR_H     16      /* window title bar height */
 #define WIN_BTN_W      12      /* close/max/min button width */
@@ -55,10 +56,18 @@ int  gui_set_resolution(int w, int h);   /* 0 = ok; re-fits every window */
 #define MIN_WIN_H      80      /* minimum window height */
 
 /* Desktop area */
-#define DESK_X         DOCK_W
+/* DAY77f: the dock can be on the left / bottom / right or hidden (Settings -> Dock), so the desktop
+ * rectangle depends on g_dock_pos. Everything that places or clamps windows uses these four. */
+#define DOCK_LEFT      0
+#define DOCK_BOTTOM    1
+#define DOCK_RIGHT     2
+#define DOCK_HIDDEN    3
+extern int g_dock_pos;
+#define DESK_X         (g_dock_pos == DOCK_LEFT ? DOCK_W : 0)
 #define DESK_Y         MENUBAR_H
-#define DESK_W         (SCREEN_W - DOCK_W)
-#define DESK_H         (SCREEN_H - MENUBAR_H)
+#define DESK_W         (SCREEN_W - ((g_dock_pos == DOCK_LEFT || g_dock_pos == DOCK_RIGHT) ? DOCK_W : 0))
+#define DESK_H         (SCREEN_H - MENUBAR_H - (g_dock_pos == DOCK_BOTTOM ? DOCK_H : 0))
+void gui_set_dock_pos(int pos);          /* 0..3; re-lays-out the dock and re-fits every window */
 
 /* ===== Colour palette indices ===== */
 #define COL_BLACK       0
@@ -141,11 +150,17 @@ int  gui_set_resolution(int w, int h);   /* 0 = ok; re-fits every window */
 #define MAX_WINDOWS    8       /* PRE-3: was 4 (3 fixed + 1 never-used spare) */
 
 /* ===== Dock app IDs ===== */
+/* DAY77f: dock = launcher: Terminal, Files (explorer.sw), Text (textpad.sw), Info, Settings.
+ * "New Terminal" is no longer a dock/desktop/top-bar button: it lives only in the app menu (and Ctrl+T). */
 #define DOCK_APP_TERM  0
-#define DOCK_APP_INFO  1
-#define DOCK_APP_SET   2
-#define DOCK_APP_NEW   3      /* PRE-4: "+" New Terminal button */
-#define DOCK_APPS      4
+#define DOCK_APP_FILES 1
+#define DOCK_APP_TEXT  2
+#define DOCK_APP_INFO  3
+#define DOCK_APP_SET   4
+#define DOCK_APPS      5
+#define DOCK_ACT_FILES (-10)  /* dock_item_t.win_id of a launcher entry: run explorer.sw */
+#define DOCK_ACT_INFO  (-12)  /* run info.sw (About window) */
+#define DOCK_ACT_TEXT  (-11)  /* run textpad.sw (untitled.txt) */
 
 /* ===== Terminal constants ===== */
 #define TERM_BUF_ROWS  400
@@ -207,7 +222,7 @@ void gui_round_rect_ex(int x, int y, int w, int h, int r, unsigned char c, int a
 void gui_fill_disc(int cx, int cy, int r, unsigned char c);
 
 #define DESK_ICON_MAX  8
-#define DESK_ACTION_NEWTERM (-2)   /* PRE-4: desk_icon_t.win_id of the New Term icon */
+#define DESK_ACTION_NEWTERM (-2)   /* PRE-4 (unused since DAY77f) */
 /* === MODIFIED SECTION START ===
  * STAGE4: desktop icons were declared/toggleable in Settings but never
  * actually drawn — DESK_ICON_SZ/DESK_ICON_GAP added so gui_init() can
@@ -271,6 +286,8 @@ void gui_draw_desktop_icon(const desk_icon_t *icon);
 /* === MODIFIED SECTION END === */
 void gui_draw_menubar(void);
 void gui_draw_dock(void);
+void gui_dock_layout(void);              /* DAY77f: (re)place the dock icons for g_dock_pos */
+int  gui_launch_program(const char *cmd);/* DAY77f: run a .sw (dock/menus) like a typed command; 0 = started */
 void gui_draw_cursor(int x, int y);
 
 /* ===== Window ===== */

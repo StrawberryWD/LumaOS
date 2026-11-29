@@ -10,6 +10,9 @@
 
 void cmd_help(terminal_t *t, int argc, char **argv) {
     (void)argc; (void)argv;
+    /* DAY77f: the text comes from the kernel (sysinfo.c) and is shown by help.sw -- a window in GUI mode, plain stdout in
+     * text mode. The code below is only the fallback when the program is not on PATH (no file system mounted). */
+    if (shell_run_program(t, "help")) return;
     /* Reviewer feedback: leave a blank line between the "IDE0> help"
      * echo and the heading below it, for readability. */
     terminal_newline(t);

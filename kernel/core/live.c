@@ -119,4 +119,5 @@ void live_apply_config(void)
     }
     if (g_cfg.theme != CFG_UNSET) gui_apply_theme(g_cfg.theme);
     if (g_cfg.desktop_icons != CFG_UNSET) g_show_desktop_icons = g_cfg.desktop_icons;
+    if (g_cfg.dock != CFG_UNSET) gui_set_dock_pos(g_cfg.dock);      /* DAY77f */
 }

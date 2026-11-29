@@ -7,7 +7,7 @@ luma_config_t g_cfg;
 void config_defaults(void)
 {
     memset(&g_cfg, 0, sizeof g_cfg);
-    g_cfg.theme = g_cfg.width = g_cfg.height = g_cfg.desktop_icons = CFG_UNSET;
+    g_cfg.theme = g_cfg.width = g_cfg.height = g_cfg.desktop_icons = g_cfg.dock = CFG_UNSET;
     strcpy(g_cfg.source, "defaults");
 }
 
@@ -42,6 +42,12 @@ static void apply(const char *key, const char *val)
         int h = parse_int(val + e1 + 1, &e2);
         if (h < 0 || val[e1 + 1 + e2] != 0) { g_cfg.errors++; return; }
         g_cfg.width = w; g_cfg.height = h;
+    } else if (streq_ci(key, "dock")) {                       /* DAY77f: left | bottom | right | hidden */
+        if (streq_ci(val, "left")) g_cfg.dock = 0;
+        else if (streq_ci(val, "bottom")) g_cfg.dock = 1;
+        else if (streq_ci(val, "right")) g_cfg.dock = 2;
+        else if (streq_ci(val, "hidden")) g_cfg.dock = 3;
+        else { g_cfg.errors++; return; }
     } else if (streq_ci(key, "desktop_icons")) {
         if (val[0] == '1' && !val[1]) g_cfg.desktop_icons = 1;
         else if (val[0] == '0' && !val[1]) g_cfg.desktop_icons = 0;

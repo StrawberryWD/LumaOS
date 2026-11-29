@@ -71,6 +71,8 @@ static void push(int type, int a, int b, int c, int d)
 
 /* 连击计数（d 字段）：同一个键、500 ms 内、离上一次按下不超过 4 像素 = 连击数 +1，否则从 1 开始。
  * 内核数，程序只看 d：d == 2 就是双击，d == 3 三击。 */
+/* 取值对齐主流桌面的默认：Windows DoubleClickTime 500 ms（macOS 默认也约 0.5 s；GNOME/KDE 400 ms，GTK/Qt 距离 5 px，Windows 4 px 矩形）。
+ * 两次“按下”之间计时（和 Windows 一样不是松开到按下），所以按住不放不会变成双击。 */
 #define CLICK_MS 500
 #define CLICK_PX 4
 static uint32_t g_last_ms; static int g_last_x, g_last_y, g_last_btn, g_clicks;

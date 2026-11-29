@@ -17,6 +17,9 @@
 void cmd_version(terminal_t *t, int argc, char **argv)
 {
     (void)argc; (void)argv;
+    /* DAY77f: the text comes from the kernel (sysinfo.c) and is shown by version.sw -- a window in GUI mode, plain stdout in
+     * text mode. The code below is only the fallback when the program is not on PATH (no file system mounted). */
+    if (shell_run_program(t, "version")) return;
     /* Reviewer feedback: leave a blank line between the "IDE0>
      * version" echo and the version block below it, for readability. */
     terminal_newline(t);
@@ -35,9 +38,6 @@ void cmd_version(terminal_t *t, int argc, char **argv)
         terminal_puts(t, buf, TERM_COL_DEFAULT);
     }
     terminal_puts(t, "  Kernel  : 0x00010000\n",              TERM_COL_DEFAULT);
-    terminal_puts(t, "  Stack   : 0x00200000\n",              TERM_COL_DEFAULT);
-    terminal_puts(t, "  BkBuf   : 0x00300000 (up to 1 MB)\n",    TERM_COL_DEFAULT);
-    terminal_puts(t, "  LFB     : 0xE0000000 (BGA)\n",       TERM_COL_DEFAULT);
     terminal_puts(t, "  Compile : GCC -m32 -O2\n",            TERM_COL_DEFAULT);
     terminal_puts(t, "  Drivers : KB(E0)+Mouse IRQ\n",        TERM_COL_DEFAULT);
     terminal_puts(t, "  Power   : QEMU+ACPI+CF9\n",           TERM_COL_DEFAULT);

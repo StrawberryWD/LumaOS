@@ -64,7 +64,7 @@ for vga in ("std", "vmware"):
     try:
         g.wait_for("Type 'help'", timeout=120); time.sleep(2)
         g.line("cd IDE3", 1.0)
-        for c in ("run mkdir.sw -p e77/sub", "run echo.sw hi > e77/a.txt", "run mkdir.sw e77l", "run cp.sw winhello.sw e77l/w.sw"):
+        for c in ("run mkdir.sw -p e77/sub", "run echo.sw hi > e77/a.txt", "run mkdir.sw e77l", "run cp.sw Public/App/winhello.sw e77l/w.sw"):
             g.line(c, 2.5)
         g.line("run explorer.sw e77", 4.0)
         check(t + "explorer window opened", rd(g, "modal_w") > 400)

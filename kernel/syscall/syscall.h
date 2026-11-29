@@ -297,6 +297,8 @@
 #define SYS_WIN_DRAW   31
 #define SYS_WIN_EVENT  32
 #define SYS_CLOCK      33
+/* DAY77f: 34 SYS_SYSINFO int sysinfo(int what, char *buf, size_t size)  what: 0 version, 1 info, 2 help；返回文字字节数（已截断到 size-1，结尾补 0） */
+#define SYS_SYSINFO    34
 #define WD_PRESENT 0   /* 把画布显示出来（重绘一帧） */
 #define WD_CLEAR   1   /* a=颜色 */
 #define WD_RECT    2   /* 实心矩形 a=x b=y c=w d=h e=颜色 */

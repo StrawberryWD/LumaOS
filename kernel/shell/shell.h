@@ -26,6 +26,7 @@ extern int         cmd_count;
 
 void shell_init(void);
 void shell_exec(terminal_t *t, const char *cmdline);
+int  shell_run_program(terminal_t *t, const char *name);   /* DAY77f: 按 PATH 找 NAME.sw 并运行（无参数）；找不到返回 0 */
 void shell_register(const char *name, const char *desc, shell_cmd_fn_t fn);
 
 /* shell_cmdline_args() — DAY43 PRE-3
@@ -100,6 +101,11 @@ const char *shell_cmdline_args(void);
  *   fit `out_buf_size`.
  */
 int shell_resolve_path(const char *arg, char *out_buf, uint32_t out_buf_size);
+
+/* DAY77f: 按名字找程序（run / execv 用）。name 带 '/'（卷名或目录）= 只按原样解析；
+ * 不带 '/' = 先找当前目录，再按环境变量 PATH 的各目录找。
+ * 找到（存在且不是目录）返回 0，完整路径写进 out；找不到返回 -1（out 不可用）。 */
+int shell_find_program(const char *name, char *out, uint32_t out_size);
 
 /* shell_get_cwd() / shell_set_cwd(sub)
  *

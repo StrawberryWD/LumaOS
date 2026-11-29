@@ -312,35 +312,47 @@ def build_free_inode():
 
 
 def parse_add_spec(spec):
-    """"HOST[:NAME]" -> (host_path, lmfs_name)。NAME 缺省 = 宿主文件的
-    basename。（宿主路径里没有冒号这个前提对 Linux/macOS 成立。）"""
+    """"HOST[:NAME]" -> (host_path, lmfs_name)。NAME 缺省 = 宿主文件的 basename。
+    DAY77f: NAME 可以带目录，如 "System/Sys/ls.sw"——中间的目录自动创建（见 plan_files）。
+    （宿主路径里没有冒号这个前提对 Linux/macOS 成立。）"""
     if ":" in spec:
         host, name = spec.rsplit(":", 1)
     else:
         host, name = spec, os.path.basename(spec)
-    if not name or "/" in name or name in (".", ".."):
+    parts = name.split("/")
+    if not name or any(x in ("", ".", "..") for x in parts):
         raise ValueError("--add 的 LMFS 文件名不合法: %r" % spec)
-    if len(name.encode("ascii")) > NAME_MAX:
-        raise ValueError("--add 的文件名超出 NAME_MAX=%d: %r" % (NAME_MAX, name))
+    for x in parts:
+        if len(x.encode("ascii")) > NAME_MAX:
+            raise ValueError("--add 的文件名超出 NAME_MAX=%d: %r" % (NAME_MAX, name))
     return host, name
 
 
 def plan_files(files, layout):
     """DAY44: 给 --add 的每个文件分配 inode 号/数据块号，只做规划不写盘。
-    inode 号从 1 起顺序分配；数据块号从 2 起顺序分配（0=哨兵，1=根目录）。
-    返回 [dict(name, data, inode, blocks, index_block)]，并检查容量。"""
-    # DAY76: 根目录可以有最多 8 个目录块（direct[0..7]，内核 lmfs.c 本来就支持目录多块），
-    #        第 1 块是 ROOT_DIR_BLOCK_NUM，多出来的块在所有文件的数据块之后分配。
-    if len(files) > 8 * DIRENTS_PER_BLOCK - 2:
-        raise ValueError("根目录最多 8 个目录块，最多 --add %d 个文件" % (8 * DIRENTS_PER_BLOCK - 2))
-    plans = []
-    next_inode = 1
-    next_block = ROOT_DIR_BLOCK_NUM + 1
+    inode 号从 1 起顺序分配（先文件、后子目录）；数据块号从 2 起顺序分配（0=哨兵，1=根目录第一块）。
+    DAY77f: 名字里的 "a/b/c.sw" 会自动建出目录 a、a/b；每个子目录自己占 inode 和 ceil((2+子项数)/16) 个目录块。
+    返回 (plans, dirs, root_extra)：
+      plans = [dict(name=完整路径, base=文件名, parent=父目录路径, data, inode, blocks, index_block)]
+      dirs  = {目录路径: dict(inode, blocks, children=[(名字, inode)], parent)}（不含根 ""，根单独算）
+      root_extra = 根目录第 2、3… 个目录块的块号"""
     seen = set()
+    dir_paths = []                                   # 出现顺序（含祖先目录，祖先在前）
     for host, name in files:
         if name in seen:
             raise ValueError("--add 文件名重复: %r" % name)
         seen.add(name)
+        parts = name.split("/")
+        for i in range(1, len(parts)):
+            d = "/".join(parts[:i])
+            if d in seen:
+                raise ValueError("--add: %r 既是文件又是目录" % d)
+            if d not in dir_paths:
+                dir_paths.append(d)
+    plans = []
+    next_inode = 1
+    next_block = ROOT_DIR_BLOCK_NUM + 1
+    for host, name in files:
         with open(host, "rb") as f:
             data = f.read()
         nblocks = (len(data) + BLOCK_SIZE - 1) // BLOCK_SIZE
@@ -353,25 +365,48 @@ def plan_files(files, layout):
         if nblocks > 8:
             index_block = next_block
             next_block += 1
-        plans.append(dict(name=name, data=data, inode=next_inode,
+        parent, _, base = name.rpartition("/")
+        plans.append(dict(name=name, base=base, parent=parent, data=data, inode=next_inode,
                           blocks=blocks, index_block=index_block))
         next_inode += 1
-    extra_dir = (2 + len(files) + DIRENTS_PER_BLOCK - 1) // DIRENTS_PER_BLOCK - 1
-    plans_extra = list(range(next_block, next_block + extra_dir))
+    dirs = {}
+    for d in dir_paths:
+        parent, _, base = d.rpartition("/")
+        dirs[d] = dict(inode=next_inode, blocks=[], children=[], parent=parent, base=base)
+        next_inode += 1
+    # 子项：先目录后文件（出现顺序），挂到各自的父目录下
+    root_children = []
+    for d in dir_paths:
+        (root_children if not dirs[d]["parent"] else dirs[dirs[d]["parent"]]["children"]).append((dirs[d]["base"], dirs[d]["inode"]))
+    for p in plans:
+        (root_children if not p["parent"] else dirs[p["parent"]]["children"]).append((p["base"], p["inode"]))
+    for d in dir_paths:
+        n = (2 + len(dirs[d]["children"]) + DIRENTS_PER_BLOCK - 1) // DIRENTS_PER_BLOCK
+        if n > 8:
+            raise ValueError("目录 %s 项目太多（最多 8 个目录块）" % d)
+        dirs[d]["blocks"] = list(range(next_block, next_block + n))
+        next_block += n
+    if len(root_children) > 8 * DIRENTS_PER_BLOCK - 2:
+        raise ValueError("根目录最多 8 个目录块，最多 --add %d 个项目" % (8 * DIRENTS_PER_BLOCK - 2))
+    extra_dir = (2 + len(root_children) + DIRENTS_PER_BLOCK - 1) // DIRENTS_PER_BLOCK - 1
+    root_extra = list(range(next_block, next_block + extra_dir))
     next_block += extra_dir
-    plans.append(dict(name=None, extra_dir_blocks=plans_extra))
     if next_block > layout["data_block_count"]:
         raise ValueError("镜像太小，放不下 --add 的文件（需要到块号 %d，只有 %d 块）"
                          % (next_block - 1, layout["data_block_count"]))
-    return plans
+    if next_inode > layout.get("inode_count", 1 << 30):
+        raise ValueError("inode 不够用")
+    return plans, dirs, root_children, root_extra
 
 
 def make_image(output_path, total_sectors, inode_count, verbose=True, files=()):
     layout = build_layout(total_sectors, inode_count)
-    plans = plan_files(list(files), layout)
-    extra_dir_blocks = plans.pop()["extra_dir_blocks"]      # DAY76: 根目录的第 2、3… 个目录块
-    used_inodes = {ROOT_INODE_NUM} | {p["inode"] for p in plans}
+    layout = dict(layout, inode_count=inode_count)
+    plans, dirs, root_children, extra_dir_blocks = plan_files(list(files), layout)   # DAY76: 根目录的第 2、3… 个目录块
+    used_inodes = {ROOT_INODE_NUM} | {p["inode"] for p in plans} | {d["inode"] for d in dirs.values()}
     used_blocks = {BLOCK_NONE, ROOT_DIR_BLOCK_NUM} | set(extra_dir_blocks)
+    for d in dirs.values():
+        used_blocks.update(d["blocks"])
     for p in plans:
         used_blocks.update(p["blocks"])
         if p["index_block"]:
@@ -441,10 +476,22 @@ def make_image(output_path, total_sectors, inode_count, verbose=True, files=()):
                           p["index_block"], 0)
         o = inode_off + p["inode"] * INODE_SIZE
         image[o:o + INODE_SIZE] = ino
-        slot = 2 + k                                          # DAY76: 槽位 -> (第几个目录块, 块内位置)
-        dblk = ([ROOT_DIR_BLOCK_NUM] + extra_dir_blocks)[slot // DIRENTS_PER_BLOCK]
-        o = (layout["data_area_lba"] + dblk * SECTORS_PER_BLOCK) * SECTOR_SIZE + (slot % DIRENTS_PER_BLOCK) * DIRENT_SIZE
-        image[o:o + DIRENT_SIZE] = build_dirent(p["inode"], p["name"])
+
+    def put_dirents(blocks, own_inode, parent_inode, children):
+        """把 ".", ".." 和子项依次写进 blocks 指定的目录块（每块 16 项）。"""
+        entries = [(own_inode, "."), (parent_inode, "..")] + [(ino, nm) for nm, ino in children]
+        for slot, (ino, nm) in enumerate(entries):
+            dblk = blocks[slot // DIRENTS_PER_BLOCK]
+            o = (layout["data_area_lba"] + dblk * SECTORS_PER_BLOCK) * SECTOR_SIZE + (slot % DIRENTS_PER_BLOCK) * DIRENT_SIZE
+            image[o:o + DIRENT_SIZE] = build_dirent(ino, nm)
+
+    put_dirents([ROOT_DIR_BLOCK_NUM] + extra_dir_blocks, ROOT_INODE_NUM, ROOT_INODE_NUM, root_children)   # 根目录
+    for path, d in dirs.items():                                                                          # DAY77f: 子目录
+        parent_ino = ROOT_INODE_NUM if not d["parent"] else dirs[d["parent"]]["inode"]
+        put_dirents(d["blocks"], d["inode"], parent_ino, d["children"])
+        direct = (d["blocks"] + [BLOCK_NONE] * 8)[:8]
+        o = inode_off + d["inode"] * INODE_SIZE
+        image[o:o + INODE_SIZE] = struct.pack(INODE_FMT, BLOCK_SIZE * len(d["blocks"]), 0, LMFS_TYPE_DIR, *direct, 0, 0)
 
     with open(output_path, "wb") as f:
         f.write(image)
@@ -476,6 +523,8 @@ def make_image(output_path, total_sectors, inode_count, verbose=True, files=()):
               % (ROOT_DIR_BLOCK_NUM,
                  layout["data_area_lba"] + ROOT_DIR_BLOCK_NUM * SECTORS_PER_BLOCK))
 
+        for path, d in dirs.items():
+            print("  预装目录        : /%s  inode %d, %d 个目录块" % (path, d["inode"], len(d["blocks"])))
         for p in plans:
             print("  预装文件        : /%s  inode %d, %d 字节, %d 个数据块%s"
                   % (p["name"], p["inode"], len(p["data"]), len(p["blocks"]),

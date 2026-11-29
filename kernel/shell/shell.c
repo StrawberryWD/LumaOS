@@ -20,7 +20,7 @@ void shell_register(const char *name, const char *desc, shell_cmd_fn_t fn) {
 
 void shell_init(void) {
     cmd_count = 0;
-    env_init();                       /* DAY77c: 环境变量表，默认 PATH=.:RAM0:IDE3 */
+    env_init();                       /* DAY77c: 环境变量表，默认 PATH=.:IDE3/System/Sys:… */
     shell_register("help",     "Show available commands",     cmd_help    );
     shell_register("clear",    "Clear terminal screen",       cmd_clear   );
     shell_register("version",  "Show OS version",             cmd_version );
@@ -166,6 +166,31 @@ static const char *g_cur_args = "";
 
 const char *shell_cmdline_args(void) { return g_cur_args; }
 
+int shell_find_program(const char *name, char *out, uint32_t out_size)
+{
+    static char cand[96];
+    uint32_t size; int is_dir = 0;
+    if (!name || !*name) return -1;
+    if (shell_resolve_path(name, out, out_size) == 0 && vfs_ops_stat(out, &size, &is_dir) == 0 && !is_dir)
+        return 0;                                            /* 当前目录里就有（或本来就是带路径的名字） */
+    if (strchr(name, '/')) return -1;
+    const char *pp = env_lookup("PATH");
+    for (int tries = 0; pp && *pp && tries < 16; tries++) {
+        const char *e = pp; while (*e && *e != ':') e++;
+        size_t dl = (size_t)(e - pp);
+        if (dl > 0 && !(dl == 1 && pp[0] == '.') && dl + 1 + strlen(name) + 1 <= sizeof cand) {
+            memcpy(cand, pp, dl);
+            size_t k = dl;
+            if (cand[k - 1] != '/') cand[k++] = '/';
+            strcpy(cand + k, name);
+            if (shell_resolve_path(cand, out, out_size) == 0 && vfs_ops_stat(out, &size, &is_dir) == 0 && !is_dir)
+                return 0;
+        }
+        pp = *e ? e + 1 : e;
+    }
+    return -1;
+}
+
 /* DAY75: 外部命令 = 一个 .sw 程序。name 没有 ".sw" 就补上；含 '/' 的名字只按原样找。
  * 找到（存在且不是目录）就把 "<程序路径> <原参数>" 当作 `run` 的命令行执行。返回 1 = 已处理。 */
 static int run_external(terminal_t *t, const char *name, int argc, const char *args)
@@ -214,6 +239,8 @@ static int run_external(terminal_t *t, const char *name, int argc, const char *a
     return 0;
 }
 
+int shell_run_program(terminal_t *t, const char *name) { return run_external(t, name, 0, ""); }
+
 void shell_exec(terminal_t *t, const char *cmdline_in) {
     /* DAY77c: 先把 $NAME / ${NAME} 换成环境变量的值（见 kernel/env/env.h）。静态缓冲区：g_cur_args 会指进去。 */
     static char expanded[512];
@@ -245,7 +272,7 @@ void shell_exec(terminal_t *t, const char *cmdline_in) {
             return;
         }
     }
-    /* DAY75: 不是内置命令——找同名的用户程序（.sw）：按环境变量 PATH 找（默认 .:RAM0:IDE3）。
+    /* DAY75: 不是内置命令——找同名的用户程序（.sw）：按环境变量 PATH 找（默认 . + IDE3/RAM0 下的 System/Sys、System/SysApp、Public/App）。
      * 这是“内置命令迁移到用户态”的机制：以后把某个内置命令删掉，同名 .sw 就自动顶上，用户敲的命令不变。 */
     if (run_external(t, argv_p[0], argc, g_cur_args))
         { g_cur_args = ""; return; }

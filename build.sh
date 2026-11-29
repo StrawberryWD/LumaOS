@@ -380,7 +380,7 @@ else
     IMG="${IMG:-lumaos-5.0.img}"
 fi
 
-CFLAGS="-m32 -ffreestanding -fno-stack-protector -fno-pic -fno-pie -O2 \
+CFLAGS="-m32 -ffreestanding -fno-stack-protector -fno-pic -fno-pie -O2 -fno-reorder-blocks-and-partition \
   -fno-exceptions -fno-asynchronous-unwind-tables $EXTRA_DEFS \
   -Ikernel/arch -Ikernel/core -Ikernel/drivers -Ikernel/drivers/block \
   -Ikernel/gui -Ikernel/shell -Ikernel/lib -Ikernel/fs/fat -Ikernel/fs/vfs \
@@ -521,8 +521,15 @@ cc_compile kernel/fs/fat/fat32_vfs.c    fat32_vfs
 # used between Day 10 and Day 13.
 cc_compile kernel/core/errno.c          errno           # DAY70
 cc_compile kernel/core/acpi.c           acpi            # DAY70+ ACPI poweroff
+cc_compile kernel/core/sysinfo.c        sysinfo         # DAY77f
 cc_compile kernel/core/clock.c          clock           # DAY72+ ms time base
 cc_compile kernel/syscall/fd.c          fd              # DAY74 fd table
+cc_compile kernel/syscall/fsops.c       fsops           # DAY75 readdir/stat/getcwd
+cc_compile kernel/syscall/envcall.c     envcall         # DAY77c getenv/setenv/unsetenv/envat
+cc_compile kernel/gui/userwin.c        userwin         # DAY77d user windows
+cc_compile kernel/env/env.c             env             # DAY77c environment variables (PATH, $VAR)
+cc_compile kernel/syscall/stdin.c      stdin           # DAY77a fd 0
+cc_compile kernel/proc/proc.c           proc            # DAY77 fork/wait/进程表
 cc_compile kernel/fs/fat/fat_cache.c    fat_cache       # DAY65
 cc_compile kernel/fs/vfs/vfs_ops.c      vfs_ops         # DAY64
 cc_compile kernel/fs/lmfs/lmfs.c        lmfs
@@ -535,10 +542,9 @@ cc_compile kernel/gui/window2.c      window2
 # ---- Shell ----
 cc_compile kernel/shell/shell.c          shell
 cc_compile kernel/shell/cmd/help.c       cmd_help
+cc_compile kernel/shell/cmd/set.c        cmd_set         # DAY77c set/unset (built in: always reachable)
 cc_compile kernel/shell/cmd/clear.c      cmd_clear
 cc_compile kernel/shell/cmd/version.c    cmd_version
-cc_compile kernel/shell/cmd/type.c       cmd_type
-cc_compile kernel/shell/cmd/echo.c       cmd_echo
 cc_compile kernel/shell/cmd/color.c      cmd_color
 cc_compile kernel/shell/cmd/shutdown.c   cmd_shutdown
 cc_compile kernel/shell/cmd/reboot.c     cmd_reboot
@@ -547,7 +553,6 @@ cc_compile kernel/shell/cmd/reboot.c     cmd_reboot
 #   cmd_ls (kernel/shell/cmd/ls.c) walks vfs_root via
 #   vfs_root->fs->readdir() — needs kernel/fs/vfs already on the
 #   include path, added by the DAY9 -Ikernel/fs/vfs CFLAGS entry above.
-cc_compile kernel/shell/cmd/ls.c         cmd_ls
 
 # ---- Shell / DAY19 (DAY21: cat.c -> show.c, cmd_cat -> cmd_show;
 #      DAY27: show.c removed outright — see kernel/shell/shell.c's own
@@ -558,7 +563,6 @@ cc_compile kernel/shell/cmd/ls.c         cmd_ls
 #   (kernel/fs/fat/fat_vfs.c) — needs kernel/fs/fat already on the
 #   include path (DAY9 -Ikernel/fs/fat CFLAGS entry above) for
 #   fat_vfs.h, same as kernel/fs/vfs for vfs.h.
-cc_compile kernel/shell/cmd/create.c     cmd_create
 
 # ---- Shell / DAY25 ----
 #   cmd_write (kernel/shell/cmd/write.c) calls fat_write()/
@@ -572,14 +576,12 @@ cc_compile kernel/shell/cmd/create.c     cmd_create
 #   between mounted volumes. Same include-path needs as cmd_create.c
 #   above.
 cc_compile kernel/shell/cmd/write.c      cmd_write
-cc_compile kernel/shell/cmd/read.c       cmd_read
 cc_compile kernel/shell/cmd/cd.c         cmd_cd
 
 # ---- Shell / DAY26 ----
 #   cmd_rm (kernel/shell/cmd/rm.c) calls fat_delete_file()
 #   (kernel/fs/fat/fat_vfs.c) — same include-path needs as
 #   cmd_create.c/cmd_write.c above.
-cc_compile kernel/shell/cmd/rm.c         cmd_rm
 
 # ---- Shell / DAY42 ----
 #   cmd_mkdir (kernel/shell/cmd/mkdir.c) calls lmfs_vfs_mkdir()
@@ -588,7 +590,6 @@ cc_compile kernel/shell/cmd/rm.c         cmd_rm
 #   at build level: lmfs_mkdir()/lmfs_resolve_path()/lmfs_resolve_parent()
 #   live inside the existing kernel/fs/lmfs/lmfs.c, and cd.c/ls.c/shell.c
 #   were already compiled — they only grew new code.
-cc_compile kernel/shell/cmd/mkdir.c      cmd_mkdir
 
 # ---- Shell / DAY43 PRE-3 ----
 #   cmd_term (kernel/shell/cmd/term.c) opens an extra Terminal window via
@@ -642,12 +643,12 @@ $LD -m elf_i386 -Ttext "$KERNEL_BASE" -Tbss "$KERNEL_BSS" \
     "$BUILD/fat16_vfs.o" \
     "$BUILD/fat_vfs.o" \
     "$BUILD/fat32_vfs.o" \
-    "$BUILD/errno.o" "$BUILD/acpi.o" "$BUILD/clock.o" "$BUILD/fd.o" "$BUILD/fat_cache.o" "$BUILD/vfs_ops.o" \
+    "$BUILD/errno.o" "$BUILD/acpi.o" "$BUILD/clock.o" "$BUILD/sysinfo.o" "$BUILD/fd.o" "$BUILD/fsops.o" "$BUILD/envcall.o" "$BUILD/env.o" "$BUILD/userwin.o" "$BUILD/proc.o" "$BUILD/stdin.o" "$BUILD/fat_cache.o" "$BUILD/vfs_ops.o" \
     "$BUILD/lmfs.o" \
     "$BUILD/lmfs_vfs.o" \
     "$BUILD/window1.o" "$BUILD/window2.o" \
     "$BUILD/shell.o" \
-    "$BUILD/cmd_help.o" "$BUILD/cmd_clear.o" "$BUILD/cmd_version.o" \
+    "$BUILD/cmd_help.o" "$BUILD/cmd_set.o" "$BUILD/cmd_clear.o" "$BUILD/cmd_version.o" \
     "$BUILD/cmd_type.o" "$BUILD/cmd_echo.o" "$BUILD/cmd_color.o" \
     "$BUILD/cmd_shutdown.o" "$BUILD/cmd_reboot.o" "$BUILD/cmd_ls.o" \
     "$BUILD/cmd_create.o" \
@@ -1152,6 +1153,20 @@ else
     echo "WARNING: tests/fat32-with-file.img not found — LBA 30000 will be left zeroed"
 fi
 
+# DAY77f: 程序按 doc/计划.md 末尾的 FS 目录分类安装（IDE3 与光盘里的 RAM0 都一样）：
+#   System/Sys     命令行工具（ls cat cp rename rm mkdir rmdir create echo head wc）
+#   System/SysApp  官方 GUI 应用（explorer textpad）
+#   Public/App     其余：示例与自测程序（hello args data err exec fork fileio input malloc printf putc wfile winhello fsops）
+# shell 的 PATH、run、execv 都按这几个目录找程序（见 kernel/env/env.c 的默认 PATH），所以 `run hello.sw` / 直接敲 `ls` 不变。
+prog_dir() {
+    case "$1" in
+        ls|cat|cp|rename|rm|mkdir|rmdir|create|echo|head|wc) echo "System/Sys" ;;
+        explorer|textpad|help|version|info) echo "System/SysApp" ;;
+        *) echo "Public/App" ;;
+    esac
+}
+prog_spec() { local n; n="$(basename "$1")"; echo "$1:$(prog_dir "${n%.sw}")/$n"; }
+
 # DAY32 (Week 5, Day 32 of the 5.0 filesystem roadmap):
 #   "C 端实现 lmfs_mount(dev)。" 验收："能读取超级块并验证版本/容量。"
 #
@@ -1171,24 +1186,24 @@ gen_lmfs_fixture() {
     # 这样开机后 IDE3 上就有一个真正的 ELF 文件：`elfload IDE3/hello.sw`。
     local ADD=()
     if [ -f "tests/hello.sw" ]; then
-        ADD=(--add "tests/hello.sw:hello.sw")
+        ADD=(--add "$(prog_spec tests/hello.sw)")
     fi
     # DAY49: args.sw（打印 argc/argv）也预装进 LMFS 根目录：`run args.sw one two`。
     if [ -f "tests/args.sw" ]; then
-        ADD+=(--add "tests/args.sw:args.sw")
+        ADD+=(--add "$(prog_spec tests/args.sw)")
     fi
     # DAY71: 用户态 C 库 libluma + user/programs/*.c（putc.sw ...）：tools/build_user.sh 编译，
     #        每个都装进 LMFS 根目录（`run putc.sw`）。库与程序的源码在 user/ 下。
     if tools/build_user.sh user-out > /dev/null; then
         for f in user-out/*.sw; do
-            [ -f "$f" ] && ADD+=(--add "$f:$(basename "$f")")
+            [ -f "$f" ] && ADD+=(--add "$(prog_spec "$f")")
         done
     else
         echo "WARNING: tools/build_user.sh failed - user programs (putc.sw ...) not installed"
     fi
     # DAY70: err.sw（统一错误码演示）：`run err.sw`。
     if [ -f "tests/err.sw" ]; then
-        ADD+=(--add "tests/err.sw:err.sw")
+        ADD+=(--add "$(prog_spec tests/err.sw)")
     fi
     # DAY74: 用户程序读文件的测试数据（fixture.txt 6120 字节 120 行；empty.txt 0 字节）。`run fileio.sw IDE3/fixture.txt`
     ADD+=(--add "doc/fixture.txt:fixture.txt" --add "doc/empty.txt:empty.txt")
@@ -1234,7 +1249,7 @@ DATA_EOF
            -z noexecstack -z separate-code -z max-page-size=0x1000 \
            --build-id=none -s "$DT/data.o" -o "$DT/data.sw"; then
         cp "$DT/data.sw" "tests/data.sw"
-        ADD+=(--add "tests/data.sw:data.sw")
+        ADD+=(--add "$(prog_spec tests/data.sw)")
         echo "[gen]  generated tests/data.sw (DAY45 ELF32 fixture with .rodata/.data/.bss, $(stat -c%s "$DT/data.sw") bytes)"
     else
         echo "WARNING: could not build the DAY45 fixture tests/data.sw (gcc -m32 / ld failed) —"
@@ -1276,11 +1291,13 @@ echo "[img]  $IMG ($(stat -c%s "$IMG" 2>/dev/null || stat -f%z "$IMG") bytes)"
 SYSLMFS="$BUILD/sys-lmfs.img"
 SYS_ADD=(--add "doc/welcome.txt:welcome.txt" --add "doc/fixture.txt:fixture.txt" --add "doc/empty.txt:empty.txt")   # DAY74
 for f in hello.sw args.sw data.sw err.sw; do
-    [ -f "tests/$f" ] && SYS_ADD+=(--add "tests/$f:$f")
+    [ -f "tests/$f" ] && SYS_ADD+=(--add "$(prog_spec "tests/$f")")
 done
 # DAY71: 用户态库的程序（putc.sw ...）也放进光盘里的系统 LMFS（tools/build_user.sh 在 gen_lmfs_fixture 里已编译）
+# DAY75: 根目录只有 1 个目录块（最多 14 个文件），自测程序 fsops.sw 只放进 IDE3 夹具，不进光盘
 for f in user-out/*.sw; do
-    [ -f "$f" ] && SYS_ADD+=(--add "$f:$(basename "$f")")
+    [ "$(basename "$f")" = fsops.sw ] && continue
+    [ -f "$f" ] && SYS_ADD+=(--add "$(prog_spec "$f")")
 done
 python3 tools/mkfs.lmfs -o "$SYSLMFS" "${SYS_ADD[@]}" >/dev/null || die "mkfs.lmfs (system image)"
 echo "[lmfs] $SYSLMFS ($(stat -c%s "$SYSLMFS") bytes): welcome.txt + example programs"

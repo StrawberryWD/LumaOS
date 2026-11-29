@@ -10,12 +10,14 @@
 #define LUMA_KERNEL_SIDE 1
 #include "../core/clock.h"
 #include "syscall.h"
+#include "../lib/string.h"
 #include "../mm/aspace.h"
 #include "fd.h"
 #include "fsops.h"
 #include "envcall.h"
 #include "../gui/userwin.h"
 #include "stdin.h"
+#include "../core/sysinfo.h"
 #include "../exec/elf_exec.h"
 #include "../proc/proc.h"
 #include "../exec/elf.h"
@@ -222,7 +224,7 @@ static int32_t sys_execve(uint32_t upath, uint32_t uargv, uint32_t a3, uint32_t 
             }
         }
     }
-    if (shell_resolve_path(raw, full, sizeof(full)) != 0) return -LUMA_ENOENT;
+    if (!(shell_find_program(raw, full, sizeof(full)) == 0) && shell_resolve_path(raw, full, sizeof(full)) != 0) return -LUMA_ENOENT;   /* DAY77f: 先当前目录、再 PATH */
     int rc = elf_execve(full, argc, av);                 /* 成功不返回 */
     switch (rc) {
     case ELF_ERR_OPEN:      return -LUMA_ENOENT;
@@ -271,6 +273,17 @@ static int32_t sys_win_event(uint32_t e, uint32_t f, uint32_t a3, uint32_t a4, u
 { (void)a3; (void)a4; (void)a5; (void)a6; return userwin_event(e, f); }
 static int32_t sys_clock(uint32_t a1, uint32_t a2, uint32_t a3, uint32_t a4, uint32_t a5, uint32_t a6)
 { (void)a1; (void)a2; (void)a3; (void)a4; (void)a5; (void)a6; return (int32_t)clock_ms(); }
+static int32_t sys_sysinfo(uint32_t what, uint32_t ubuf, uint32_t size, uint32_t a4, uint32_t a5, uint32_t a6)
+{
+    (void)a4; (void)a5; (void)a6;
+    static char tmp[4096];
+    if (size == 0 || size > sizeof tmp) size = sizeof tmp;
+    if (!luma_user_range_ok(ubuf, size)) return -LUMA_EFAULT;
+    int n = sysinfo_text((int)what, tmp, size);
+    if (n < 0) return -LUMA_EINVAL;
+    memcpy((void *)(uintptr_t)ubuf, tmp, (size_t)n + 1);
+    return n;
+}
 static int32_t sys_rename(uint32_t o, uint32_t n, uint32_t a3, uint32_t a4, uint32_t a5, uint32_t a6)
 { (void)a3; (void)a4; (void)a5; (void)a6; return fsops_rename((const char *)(uintptr_t)o, (const char *)(uintptr_t)n); }
 static int32_t sys_fsync(uint32_t fd, uint32_t a2, uint32_t a3, uint32_t a4, uint32_t a5, uint32_t a6)
@@ -312,6 +325,7 @@ static const syscall_fn_t syscall_table[LUMA_SYSCALL_MAX] = {
     [SYS_WIN_DRAW]  = sys_win_draw,
     [SYS_WIN_EVENT] = sys_win_event,
     [SYS_CLOCK]     = sys_clock,
+    [SYS_SYSINFO]   = sys_sysinfo,   /* DAY77f */
 };
 
 static syscall_stats_t g_stats;

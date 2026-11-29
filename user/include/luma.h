@@ -71,6 +71,7 @@ typedef __builtin_va_list va_list;
 #define SYS_WIN_DRAW   31
 #define SYS_WIN_EVENT  32
 #define SYS_CLOCK      33
+#define SYS_SYSINFO    34
 
 /* ---- 标准文件描述符 ---- */
 #define STDIN_FILENO   0
@@ -242,6 +243,7 @@ int     mkdir(const char *path);
 #define WE_CLOSE       6
 #define WIN_NOWAIT     1
 #define WIN_TIMEOUT(ms) ((ms) << 8)   /* 最多等 ms 毫秒，超时返回 0 —— “轮询”：等事件的同时定时做别的事 */
+int sysinfo(int what, char *buf, unsigned size);   /* DAY77f：0 version / 1 info / 2 help 的文字 */
 unsigned clock(void);          /* DAY77e：开机以来的毫秒数（SYS_CLOCK） */
 #define WC_BLACK 0
 #define WC_BLUE 1

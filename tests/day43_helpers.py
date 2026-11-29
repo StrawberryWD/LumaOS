@@ -120,6 +120,12 @@ class Machine:
         return self._drain(timeout)
 
     def key(self, k):
+        # DAY77f: the GUI boots to a clean desktop with no window open; Ctrl+T opens the Terminal. Done once, lazily,
+        # before the first key so every GUI test keeps working unchanged.
+        if self.gui and not getattr(self, "_term_opened", False):
+            self._term_opened = True
+            self.send("sendkey ctrl-t", 0.2)
+            time.sleep(0.6)
         self.send(f"sendkey {k}", 0.2)
         time.sleep(0.03)
 

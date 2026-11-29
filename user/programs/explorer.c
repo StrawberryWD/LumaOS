@@ -258,7 +258,7 @@ static int find_prog(const char *name, char *out, size_t cap)
     const char *pa = getenv("PATH");
     char dir[PMAX_E];
     stat_t st;
-    if (!pa || !*pa) pa = ".:RAM0:IDE3";
+    if (!pa || !*pa) pa = ".:IDE3/System/Sys:IDE3/System/SysApp:IDE3/Public/App:RAM0/System/Sys:RAM0/System/SysApp:RAM0/Public/App";
     while (*pa) {
         size_t n = 0;
         while (pa[n] && pa[n] != ':') n++;

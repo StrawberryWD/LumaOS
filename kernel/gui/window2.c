@@ -125,8 +125,8 @@ void gui_window2_init(void)
     about_text[5] = about_lfb_line;
 
     int iw = 336, ih = 250;
-    int ix = DOCK_W + (SCREEN_W - DOCK_W - iw) / 2;
-    int iy = MENUBAR_H + (SCREEN_H - MENUBAR_H - ih) / 2;
+    int ix = DESK_X + (DESK_W - iw) / 2;
+    int iy = DESK_Y + (DESK_H - ih) / 2;
     gui_window_init(WIN_INFO, ix, iy, iw, ih, "Info", 0);
     windows[WIN_INFO].flags &= (unsigned char)~WIN_VISIBLE;
     about_scroll = 0;
@@ -136,8 +136,8 @@ void gui_window2_init(void)
 void gui_window2_settings_init(void)
 {
     int sw = 300, sh = 260;
-    int sx = DOCK_W + 40;
-    int sy = MENUBAR_H + 20;
+    int sx = DESK_X + 40;
+    int sy = DESK_Y + 20;
     gui_window_init(WIN_SETTINGS, sx, sy, sw, sh, "Settings", 0);
     windows[WIN_SETTINGS].flags &= (unsigned char)~WIN_VISIBLE;
 }
@@ -197,6 +197,7 @@ static void draw_info_content(void)
 enum {
     ROW_THEME = 0,
     ROW_DESKICONS,
+    ROW_DOCK,                 /* DAY77f: dock position: Left / Down / Right / Hide */
     ROW_OPACITY,
     ROW_INFO_RES,
     ROW_INFO_WINCOUNT,
@@ -208,7 +209,7 @@ static int settings_scroll = 0; /* in rows, for overflow scrolling */
 /* Returns 1 if row `row` is a togglable control (vs read-only info) */
 static int row_is_toggle(int row)
 {
-    return row == ROW_THEME || row == ROW_DESKICONS || row == ROW_OPACITY || row == ROW_INFO_RES;
+    return row == ROW_THEME || row == ROW_DOCK || row == ROW_DESKICONS || row == ROW_OPACITY || row == ROW_INFO_RES;
 }
 
 static int live_window_count(void)
@@ -279,6 +280,21 @@ void gui_window2_settings_draw(void)
             vga_draw_string(cx + ROW_PAD_X, label_y, "Theme:", COL_TEXT_PRIMARY);
             draw_segmented(cx + cw - 6 - 96, ry + (ROW_H-16)/2, g_theme_light);
             break;
+
+        case ROW_DOCK: {
+            /* DAY77f: 4-way segmented control, 4 x 44 px */
+            vga_draw_string(cx + ROW_PAD_X, label_y, "Dock:", COL_TEXT_PRIMARY);
+            static const char *dn[4] = { "Left", "Down", "Right", "Hide" };
+            int dx0 = cx + cw - 6 - 176, dy0 = ry + (ROW_H - 16) / 2;
+            unsigned char on_txt = g_theme_light ? (unsigned char)COL_WHITE : (unsigned char)COL_BLACK;
+            gui_round_rect(dx0, dy0, 176, 16, 8, COL_PANEL_BORDER);
+            for (int k = 0; k < 4; k++) {
+                int sel = (g_dock_pos == k);
+                gui_round_rect(dx0 + 1 + k * 44, dy0 + 1, 43, 14, 7, sel ? (unsigned char)COL_BTN_TOGGLE_ON : (unsigned char)COL_WIN_BODY);
+                vga_draw_string(dx0 + k * 44 + (44 - (int)strlen(dn[k]) * 8) / 2, dy0 + 4, (char *)dn[k], sel ? on_txt : COL_TEXT_SECONDARY);
+            }
+            break;
+        }
 
         case ROW_DESKICONS:
             vga_draw_string(cx + ROW_PAD_X, label_y, "Show Desktop Icons:", COL_TEXT_PRIMARY);
@@ -369,6 +385,13 @@ int gui_window2_settings_click(int x, int y)
             gui_apply_theme(0); return 1;   /* Dark */
         }
         return 1; /* clicked in row but missed both segments — still consume */
+    }
+
+    if (row == ROW_DOCK) {
+        int dx0 = cx + cw - 6 - 176, dy0 = ry + (ROW_H - 16) / 2;
+        if (x >= dx0 && x < dx0 + 176 && y >= dy0 && y < dy0 + 16)
+            gui_set_dock_pos((x - dx0) / 44);
+        return 1;
     }
 
     if (row == ROW_INFO_RES) {

@@ -11,7 +11,7 @@
  * 限制
  * ----
  *   最多 ENV_MAX(16) 个变量；名字 1~31 个字符，只能是 [A-Za-z0-9_] 且不以数字开头，区分大小写；
- *   值最长 ENV_VAL_MAX-1(127) 个字符。默认只有 PATH=".:RAM0:IDE3"（见 env_init）。
+ *   值最长 ENV_VAL_MAX-1(127) 个字符。默认只有 PATH（".:IDE3/System/Sys:IDE3/System/SysApp:IDE3/Public/App:RAM0/…同样三个"，见 env_init）。
  *   PATH 的分隔符是 ':'（卷名里没有冒号）。
  */
 #ifndef LUMA_ENV_H
@@ -22,7 +22,7 @@
 #define ENV_MAX       16
 #define ENV_NAME_MAX  32      /* 含结尾 NUL */
 #define ENV_VAL_MAX   128     /* 含结尾 NUL */
-#define ENV_DEFAULT_PATH ".:RAM0:IDE3"
+#define ENV_DEFAULT_PATH ".:IDE3/System/Sys:IDE3/System/SysApp:IDE3/Public/App:RAM0/System/Sys:RAM0/System/SysApp:RAM0/Public/App"   /* DAY77f：按 FS 目录分类 */
 
 void env_init(void);                                         /* 清空并装入默认变量 */
 int  env_valid_name(const char *name);                       /* 1 = 合法名字 */
