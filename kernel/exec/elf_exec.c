@@ -11,6 +11,7 @@
  *     栈溢出（程序已经跑完，事后才发现）。
  */
 #include "elf_exec.h"
+#include "../gui/userwin.h"
 #include "elf_loader.h"
 #include "../lib/string.h"
 #include "../mm/aspace.h"
@@ -115,9 +116,9 @@ int elf_exec_args_hook(const char *path, terminal_t *out, int argc, const char *
 
     proc_reset();                                        /* DAY77: 新程序从“没人 fork 过”开始 */
     stdin_reset();                                       /* DAY77a: COOKED 模式、没有半行输入 */
-    fd_reset();                                          /* DAY74: 每个程序一张干净的 fd 表 */
+    fd_reset(); userwin_reset();                                          /* DAY74: 每个程序一张干净的 fd 表 */
     rc = elf_run_args(&img, out, argc, argv, &res->code, &res->info);   /* Day 46/47/49 */
-    fd_reset();                                          /* 无论怎么结束，忘记关的文件在这里关掉 */
+    fd_reset(); userwin_reset();                                          /* 无论怎么结束，忘记关的文件在这里关掉 */
     aspace_deactivate();                                 /* 无论程序怎么结束，先回内核页目录 */
     aspace_destroy(&as);
     res->rc = rc;
@@ -169,7 +170,7 @@ int elf_execve(const char *path, int argc, const char *const *argv)
     aspace_destroy(cur);                                 /* 旧空间此刻不是当前，可以销毁 */
     *cur = nas;
     aspace_activate(cur);
-    fd_reset();
+    fd_reset(); userwin_reset();
     elf_reenter_user(&img2, argc, argv);                 /* 不返回 */
     return 0;
 }

@@ -155,7 +155,7 @@
 #define SYS_WRITE    2      /* DAY51: ssize_t write(int fd, const void *buf, size_t len) */
 #define SYS_GETABI   3
 /* SYS_STRERROR = 4 见下方“错误号”一节（DAY70） */
-#define LUMA_SYSCALL_MAX  32   /* 调用号 >= 它一律 -ENOSYS；表在 syscall.c */
+#define LUMA_SYSCALL_MAX  48   /* 调用号 >= 它一律 -ENOSYS；表在 syscall.c */
 
 /* ---- DAY51: sys_write ---- */
 #define LUMA_STDIN     0
@@ -285,6 +285,33 @@
 #define SYS_SETENV   26
 #define SYS_UNSETENV 27
 #define SYS_ENVAT    28
+/* DAY77d: 用户窗口（GUI 模式；设计见 kernel/gui/userwin.h）。同一时刻只有一个模态窗口（write 编辑器也算），所以只能开一个。
+ *  29 SYS_WIN_OPEN  int win_open(const char *title, int size[2])   size = {客户区宽, 高}，进来是想要的，出去是实际的（被桌面大小裁剪）
+ *                          文本模式 -ENODEV；已有模态窗口 -EBUSY；尺寸太小/太大 -EINVAL
+ *  30 SYS_WIN_CLOSE int win_close(void)
+ *  31 SYS_WIN_DRAW  int win_draw(const luma_wdraw_t *d)             画图命令，见 luma_wdraw_t / WD_*
+ *  32 SYS_WIN_EVENT int win_event(luma_wevent_t *ev, int flags)     取下一个事件：1 = 有，0 = 没有（WIN_NOWAIT）；阻塞时 Ctrl+C 终止程序 */
+#define SYS_WIN_OPEN   29
+#define SYS_WIN_CLOSE  30
+#define SYS_WIN_DRAW   31
+#define SYS_WIN_EVENT  32
+#define WD_PRESENT 0   /* 把画布显示出来（重绘一帧） */
+#define WD_CLEAR   1   /* a=颜色 */
+#define WD_RECT    2   /* 实心矩形 a=x b=y c=w d=h e=颜色 */
+#define WD_FRAME   3   /* 矩形边框 同上 */
+#define WD_LINE    4   /* a,b = 起点 c,d = 终点 e=颜色 */
+#define WD_PIXEL   5   /* a=x b=y e=颜色 */
+#define WD_TEXT    6   /* a=x b=y e=颜色 text=字符串（8x8 字体，'\n' 换行，行距 10） */
+#define WE_NONE        0
+#define WE_KEY         1   /* a = 按键码（和 TERM_RAW 一样：普通字符是 ASCII，方向键等 >= 0x80） */
+#define WE_MOUSE_DOWN  2   /* a=x b=y（相对客户区） c=按键状态（bit0 左 bit1 右） */
+#define WE_MOUSE_UP    3
+#define WE_MOUSE_MOVE  4
+#define WE_WHEEL       5   /* a=x b=y c=+1 向上 / -1 向下 */
+#define WE_CLOSE       6   /* 用户点了窗口的 [x]（窗口不会自己消失，由程序决定退出） */
+#define WIN_NOWAIT     1
+typedef struct { int32_t op, a, b, c, d, e; char text[80]; } luma_wdraw_t;
+typedef struct { int32_t type, a, b, c; } luma_wevent_t;
 
 #define LUMA_DT_FILE 1
 #define LUMA_DT_DIR  2

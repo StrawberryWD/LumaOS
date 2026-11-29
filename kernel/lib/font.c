@@ -236,6 +236,13 @@ unsigned font_checksum(void)          /* FNV-1a over the 95x8 table: the same va
     return h;
 }
 
+/* DAY77d: 8x8 位图的字形（用户窗口把文字画进自己的画布时要用）；不可打印字符 -> NULL */
+const unsigned char *font_glyph(char c)
+{
+    if (c < 32 || c > 126) return (const unsigned char *)0;
+    return font_bitmap[(unsigned char)c - 32];
+}
+
 void vga_draw_char(int x, int y, char c, unsigned char color)
 {
     if (c < 32 || c > 126) return;

@@ -48,6 +48,33 @@ ssize_t write(int fd, const void *buf, size_t len)
 }
 
 int unlink(const char *path)                      { return ret_errno(luma_syscall3(SYS_UNLINK, (int)path, 0, 0)); }
+/* ---- DAY77d: 用户窗口 ---- */
+typedef struct { int op, a, b, c, d, e; char text[80]; } wdraw_t;
+static int wdraw(int op, int a, int b, int c, int d, int e, const char *s)
+{
+    wdraw_t w; w.op = op; w.a = a; w.b = b; w.c = c; w.d = d; w.e = e;
+    int i = 0;
+    if (s) for (; s[i] && i < 79; i++) w.text[i] = s[i];
+    w.text[i] = 0;
+    return ret_errno(luma_syscall3(SYS_WIN_DRAW, (int)&w, 0, 0));
+}
+int win_open(const char *title, int *w, int *h)
+{
+    int sz[2]; sz[0] = *w; sz[1] = *h;
+    int r = ret_errno(luma_syscall3(SYS_WIN_OPEN, (int)title, (int)sz, 0));
+    if (r == 0) { *w = sz[0]; *h = sz[1]; }
+    return r;
+}
+int win_close(void)                                { return ret_errno(luma_syscall3(SYS_WIN_CLOSE, 0, 0, 0)); }
+int win_present(void)                              { return wdraw(0, 0, 0, 0, 0, 0, 0); }
+int win_clear(int c)                               { return wdraw(1, c, 0, 0, 0, 0, 0); }
+int win_rect(int x, int y, int w, int h, int c)    { return wdraw(2, x, y, w, h, c, 0); }
+int win_frame(int x, int y, int w, int h, int c)   { return wdraw(3, x, y, w, h, c, 0); }
+int win_line(int x0, int y0, int x1, int y1, int c){ return wdraw(4, x0, y0, x1, y1, c, 0); }
+int win_pixel(int x, int y, int c)                 { return wdraw(5, x, y, 0, 0, c, 0); }
+int win_text(int x, int y, int c, const char *s)   { return wdraw(6, x, y, 0, 0, c, s); }
+int win_event(luma_wevent_t *ev, int flags)        { return ret_errno(luma_syscall3(SYS_WIN_EVENT, (int)ev, flags, 0)); }
+
 char *getenv(const char *name)
 {
     static char buf[128];

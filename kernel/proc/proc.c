@@ -1,6 +1,7 @@
 /* kernel/proc/proc.c - DAY77: 进程表、fork、wait、exit、协作式切换。设计见 proc.h。 */
 #define LUMA_KERNEL_SIDE 1
 #include "proc.h"
+#include "../gui/userwin.h"
 #include "../arch/isr_context.h"
 #include "../core/errno.h"
 #include "../exec/elf_run.h"
@@ -226,14 +227,14 @@ void proc_on_exit(int code, int via)
         for (int i = 1; i < PROC_MAX; i++)             /* 收掉没人 wait 的僵尸 */
             g_proc[i].state = PS_FREE;
         g_n = 0;
-        fd_reset();
+        fd_reset(); userwin_reset();
         return;                                        /* 调用者接着走 elf_sys_exit，回 shell */
     }
     /* 子进程：孤儿归根，关 fd，销毁地址空间，变僵尸，叫醒等它的人，切走 */
     for (int i = 0; i < PROC_MAX; i++)
         if (g_proc[i].state != PS_FREE && g_proc[i].ppid == me->pid)
             g_proc[i].ppid = 1;
-    fd_reset();
+    fd_reset(); userwin_reset();
     aspace_deactivate();
     aspace_destroy(me->as);
     me->state = PS_ZOMBIE;

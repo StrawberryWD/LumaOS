@@ -13,6 +13,7 @@
 #include "fd.h"
 #include "fsops.h"
 #include "envcall.h"
+#include "../gui/userwin.h"
 #include "stdin.h"
 #include "../exec/elf_exec.h"
 #include "../proc/proc.h"
@@ -259,6 +260,14 @@ static int32_t sys_unsetenv(uint32_t n, uint32_t a2, uint32_t a3, uint32_t a4, u
 { (void)a2; (void)a3; (void)a4; (void)a5; (void)a6; return envcall_unset(n); }
 static int32_t sys_envat(uint32_t i, uint32_t b, uint32_t s, uint32_t a4, uint32_t a5, uint32_t a6)
 { (void)a4; (void)a5; (void)a6; return envcall_at(i, b, s); }
+static int32_t sys_win_open(uint32_t t, uint32_t sz, uint32_t a3, uint32_t a4, uint32_t a5, uint32_t a6)
+{ (void)a3; (void)a4; (void)a5; (void)a6; return userwin_open(t, sz); }
+static int32_t sys_win_close(uint32_t a1, uint32_t a2, uint32_t a3, uint32_t a4, uint32_t a5, uint32_t a6)
+{ (void)a1; (void)a2; (void)a3; (void)a4; (void)a5; (void)a6; return userwin_close(); }
+static int32_t sys_win_draw(uint32_t d, uint32_t a2, uint32_t a3, uint32_t a4, uint32_t a5, uint32_t a6)
+{ (void)a2; (void)a3; (void)a4; (void)a5; (void)a6; return userwin_draw(d); }
+static int32_t sys_win_event(uint32_t e, uint32_t f, uint32_t a3, uint32_t a4, uint32_t a5, uint32_t a6)
+{ (void)a3; (void)a4; (void)a5; (void)a6; return userwin_event(e, f); }
 static int32_t sys_rename(uint32_t o, uint32_t n, uint32_t a3, uint32_t a4, uint32_t a5, uint32_t a6)
 { (void)a3; (void)a4; (void)a5; (void)a6; return fsops_rename((const char *)(uintptr_t)o, (const char *)(uintptr_t)n); }
 static int32_t sys_fsync(uint32_t fd, uint32_t a2, uint32_t a3, uint32_t a4, uint32_t a5, uint32_t a6)
@@ -295,6 +304,10 @@ static const syscall_fn_t syscall_table[LUMA_SYSCALL_MAX] = {
     [SYS_SETENV] = sys_setenv,
     [SYS_UNSETENV] = sys_unsetenv,
     [SYS_ENVAT]  = sys_envat,
+    [SYS_WIN_OPEN]  = sys_win_open,     /* DAY77d */
+    [SYS_WIN_CLOSE] = sys_win_close,
+    [SYS_WIN_DRAW]  = sys_win_draw,
+    [SYS_WIN_EVENT] = sys_win_event,
 };
 
 static syscall_stats_t g_stats;

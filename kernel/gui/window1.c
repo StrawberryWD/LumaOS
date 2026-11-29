@@ -209,7 +209,7 @@ static int z_order_count = 3; /* PRE-3: number of LIVE windows (3..MAX_WINDOWS),
  * A first version with `static terminal_t g_extra_term[5]` put the 2nd
  * terminal across 0xA0000 (writes into video RAM, input silently lost —
  * found in QEMU: the 3rd window never accepted keys). The pool therefore
- * sits in plain RAM at 0x00500000 (map: 0x10000 kernel, 0x200000 stack
+ * sits in plain RAM at 0x00500000 (map: 0x10000 kernel, 0x100000 .bss (stack 16 KB first; must end before 0x300000), 0x200000 loader stack
  * top, 0x300000 back buffer, 0x400000 SVGA prev_frame, 0x500000 THIS,
  * 5 x 113 236 B = 553 KB; free up to the -m 256 limit). terminal_init()
  * fully initialises a slot when its window is created. */
@@ -1693,6 +1693,11 @@ static int   modal_x, modal_y, modal_w, modal_h;
 static int   modal_max = 0, modal_min = 0, modal_close_req = 0;
 static int   modal_sx, modal_sy, modal_sw, modal_sh;      /* geometry to restore */
 static int   modal_drag = 0, modal_dox = 0, modal_doy = 0;
+/* DAY77d: 用户窗口（kernel/gui/userwin.c）借用模态窗口：鼠标/滚轮事件通过这两个钩子送给它。坐标相对客户区左上角；
+ * buttons: bit0 = 左键，bit1 = 右键。左键按下后到松开之前（拖动）事件一直送，哪怕鼠标已经移出客户区。 */
+static void (*g_modal_mouse_hook)(int x, int y, int buttons) = 0;
+static void (*g_modal_wheel_hook)(int x, int y, int delta) = 0;
+static int   modal_cdrag = 0;
 static char  modal_title[48];
 static void (*g_modal_draw)(int, int, int, int) = (void (*)(int,int,int,int))0;
 
@@ -1722,8 +1727,19 @@ void gui_modal_open(const char *title, int w, int h,
     g_terminal.redraw_needed = 1;
 }
 
+void gui_modal_set_hooks(void (*mouse)(int, int, int), void (*wheel)(int, int, int))
+{
+    g_modal_mouse_hook = mouse; g_modal_wheel_hook = wheel; modal_cdrag = 0;
+}
+
+void gui_modal_client_size(int *cw, int *ch)
+{
+    *cw = modal_w - 4; *ch = modal_h - TITLEBAR_H - 3;
+}
+
 void gui_modal_close(void)
 {
+    g_modal_mouse_hook = 0; g_modal_wheel_hook = 0; modal_cdrag = 0;
     modal_on = 0; modal_max = modal_min = modal_close_req = modal_drag = 0;
     g_modal_draw = (void (*)(int,int,int,int))0;
     g_terminal.redraw_needed = 1;
@@ -1773,6 +1789,23 @@ static int modal_mouse(int x, int y, int left, int click)
             return 1;
         }
         return 0;
+    }
+
+    if (g_modal_mouse_hook) {                              /* DAY77d: 客户区的鼠标事件交给用户窗口 */
+        int ccx = modal_x + 2, ccy = modal_y + TITLEBAR_H + 1;
+        int ccw = modal_w - 4, cch = modal_h - TITLEBAR_H - 3;
+        int inside = x >= ccx && x < ccx + ccw && y >= ccy && y < ccy + cch;
+        int btn = (left ? 1 : 0) | (mouse_right_button ? 2 : 0);
+        if (modal_cdrag) {
+            g_modal_mouse_hook(x - ccx, y - ccy, btn);
+            if (!left) modal_cdrag = 0;
+            return 1;
+        }
+        if (inside) {
+            if (click) modal_cdrag = 1;
+            g_modal_mouse_hook(x - ccx, y - ccy, btn);
+            return 1;
+        }
     }
 
     if (click && x >= modal_x && x < modal_x + modal_w &&
@@ -1901,6 +1934,11 @@ void gui_refresh(void)
 void gui_modal_pump(void)
 {
     gui_poll_mouse();
+    if (g_modal_wheel_hook && modal_on && !modal_min) {       /* DAY77d: 滚轮 */
+        int wh = mouse_consume_wheel();
+        if (wh != 0)
+            g_modal_wheel_hook(mouse_x - (modal_x + 2), mouse_y - (modal_y + TITLEBAR_H + 1), wh < 0 ? 1 : -1);
+    }
     gui2_tick();
     static uint32_t last_ms = 0;                 /* 模态（write 编辑器）循环同样限制在 ~60 帧/秒 */
     uint32_t now = clock_ms();

@@ -138,6 +138,8 @@ void cmd_reboot  (terminal_t *t, int argc, char **argv);
  * this project no longer needs two commands for the same job). */
 void cmd_write   (terminal_t *t, int argc, char **argv);  /* DAY25 */
 void cmd_cd      (terminal_t *t, int argc, char **argv);  /* DAY25 */
+void cmd_set     (terminal_t *t, int argc, char **argv);  /* DAY77c: 环境变量，内置所以永远找得到 */
+void cmd_unset   (terminal_t *t, int argc, char **argv);
 void cmd_term    (terminal_t *t, int argc, char **argv);  /* DAY43 PRE-3 */
 void cmd_elfinfo (terminal_t *t, int argc, char **argv);  /* DAY43 */
 void cmd_elfload (terminal_t *t, int argc, char **argv);  /* DAY44 */

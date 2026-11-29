@@ -137,7 +137,12 @@ int32_t fsops_rmdir(const char *upath)
 }
 
 #define XFER_MAX (256u * 1024u)
-static uint8_t g_xfer[XFER_MAX];                               /* rename 的中转缓冲（.bss） */
+/* rename 的中转缓冲：固定物理地址 0x590000~0x5D0000，不放 .bss。
+ * 原因（Day 77d 踩到的）：.bss 从 0x100000 起、必须在 0x300000（GUI 后备缓冲）之前结束，只有 2 MB。Day 77b 加了
+ * 768 KB 写缓冲 + 256 KB 中转缓冲，.bss 的末尾已经越过 0x300000 约 88 KB，和后备缓冲重叠了（没出事只是运气）。
+ * 内存地图见 kernel/gui/window1.c：0x500000 终端池到 0x58A000 结束，0x600000 起是 RAM0 的内存盘——中间这块空洞刚好放得下。 */
+#define XFER_PHYS 0x00590000u
+static uint8_t * const g_xfer = (uint8_t *)XFER_PHYS;
 
 int32_t fsops_rename(const char *uold, const char *unew)
 {

@@ -655,6 +655,21 @@ void vga_put_pixel(int x, int y, unsigned char color)
     back_buffer[y * VGA_STRIDE + x] = color;
 }
 
+/* DAY77d: 把一块 8bpp 位图（src，每行 stride 字节）整块拷进后备缓冲的 (x,y)，带裁剪。用户窗口的画布每帧靠它上屏。 */
+void vga_blit8(int x, int y, int w, int h, const unsigned char *src, int stride)
+{
+    if (x < 0) { src -= x; w += x; x = 0; }
+    if (y < 0) { src -= y * stride; h += y; y = 0; }
+    if (x + w > VGA_WIDTH)  w = VGA_WIDTH  - x;
+    if (y + h > VGA_HEIGHT) h = VGA_HEIGHT - y;
+    if (w <= 0 || h <= 0) return;
+    for (int row = 0; row < h; row++) {
+        unsigned char *d = back_buffer + (y + row) * VGA_STRIDE + x;
+        const unsigned char *s = src + row * stride;
+        for (int i = 0; i < w; i++) d[i] = s[i];
+    }
+}
+
 /* ===== vga_get_pixel ===== */
 unsigned char vga_get_pixel(int x, int y)
 {

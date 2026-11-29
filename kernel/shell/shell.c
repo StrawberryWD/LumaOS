@@ -64,6 +64,8 @@ void shell_init(void) {
      * what "当前工作目录" can mean at this point in the roadmap). */
     shell_register("write",    "Write a file's contents (via VFS)", cmd_write );
     shell_register("cd",       "Change directory (cd <path>, cd .., cd -, cd)", cmd_cd    );
+    shell_register("set",      "Show/set environment variables (set NAME=VALUE)", cmd_set);   /* DAY77c */
+    shell_register("unset",    "Remove environment variables",      cmd_unset );   /* DAY77c */
     shell_register("pwd",      "Print the current directory",       cmd_pwd   );   /* DAY69 */
     /* DAY26: "实现 fat_delete_file(name)：找到目录项，标记为已删除
      * （首字节设为 0xE5），释放其占用的簇链。rm test.txt 后 ls 消失，

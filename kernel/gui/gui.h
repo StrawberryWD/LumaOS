@@ -255,6 +255,8 @@ extern int g_gui_mode;                       /* 1 once gui_init() has run */
 void gui_modal_open(const char *title, int w, int h,
                     void (*draw)(int cx, int cy, int cw, int ch));
 void gui_modal_close(void);
+void gui_modal_set_hooks(void (*mouse)(int x, int y, int buttons), void (*wheel)(int x, int y, int delta));   /* DAY77d */
+void gui_modal_client_size(int *cw, int *ch);                                                              /* DAY77d */
 int  gui_modal_active(void);
 int  gui_modal_minimized(void);              /* 1 while shrunk to its tab */
 int  gui_modal_take_close(void);             /* 1 once if the user pressed [x] */

@@ -35,7 +35,7 @@ _start:
 section .bss
     align 4096
 kernel_stack:
-    resb 4096
+    resb 16384          ; 16 KB: 4 KB was too small once boot self-tests + GUI init nested deeper (Day 77d)
 kernel_stack_top:
 
 section .note.GNU-stack noalloc noexec nowrite progbits

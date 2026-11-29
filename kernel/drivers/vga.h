@@ -58,6 +58,7 @@ void          vga_flip(void);
 void          vga_put_pixel(int x, int y, unsigned char color);
 unsigned char vga_get_pixel(int x, int y);
 void          vga_draw_rect(int x, int y, int w, int h, unsigned char color);
+void          vga_blit8(int x, int y, int w, int h, const unsigned char *src, int stride);   /* DAY77d */
 void          vga_draw_hline(int x, int y, int len, unsigned char color);
 void          vga_draw_vline(int x, int y, int len, unsigned char color);
 void          vga_draw_circle(int cx, int cy, int r, unsigned char color);

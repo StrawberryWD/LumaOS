@@ -66,6 +66,10 @@ typedef __builtin_va_list va_list;
 #define SYS_SETENV   26
 #define SYS_UNSETENV 27
 #define SYS_ENVAT    28
+#define SYS_WIN_OPEN   29
+#define SYS_WIN_CLOSE  30
+#define SYS_WIN_DRAW   31
+#define SYS_WIN_EVENT  32
 
 /* ---- 标准文件描述符 ---- */
 #define STDIN_FILENO   0
@@ -221,6 +225,57 @@ int     mkdir(const char *path);
 /* DAY77c: 环境变量（全系统共享一份，设计见 kernel/env/env.h）。getenv 返回指向静态缓冲区的指针（下次调用前有效），没有返回 NULL。
  *   setenv: 0 / -1 + errno（EINVAL 名字非法，E2BIG 值太长，ENOSPC 表满）；overwrite=0 且已存在时什么也不做
  *   envat(i, buf, size): 第 i 个变量写成 "NAME=VALUE"，返回长度；i 越界返回 -1（errno = ENOENT），用来遍历 */
+/* DAY77d: 用户窗口（仅 GUI 模式；设计见 kernel/gui/userwin.h）。同一时刻只有一个窗口。
+ *   win_open(title, &w, &h)  w/h 进来是想要的客户区大小，出去是实际的；返回 0 / -1 + errno（ENODEV 文本模式，EBUSY 已有窗口）
+ *   win_clear / win_rect / win_frame / win_line / win_pixel / win_text   只改内核里的画布；win_present() 才把画布显示出来
+ *   win_event(&ev, 0)        阻塞取下一个事件（等待期间窗口自动重绘）；win_event(&ev, WIN_NOWAIT) 没有就返回 0
+ *   win_close()              关窗口（程序结束也会自动关）
+ * 事件：WE_KEY a=按键码（同 TERM_RAW）；WE_MOUSE_DOWN/UP/MOVE a=x b=y（相对客户区）c=按键状态（1 左 2 右）；
+ *       WE_WHEEL c=+1 上/-1 下；WE_CLOSE 用户点了 [x]（窗口不会自己消失，程序决定退出）。颜色是调色板下标（WC_*）。 */
+#define WE_NONE        0
+#define WE_KEY         1
+#define WE_MOUSE_DOWN  2
+#define WE_MOUSE_UP    3
+#define WE_MOUSE_MOVE  4
+#define WE_WHEEL       5
+#define WE_CLOSE       6
+#define WIN_NOWAIT     1
+#define WC_BLACK 0
+#define WC_BLUE 1
+#define WC_GREEN 2
+#define WC_CYAN 3
+#define WC_RED 4
+#define WC_MAGENTA 5
+#define WC_BROWN 6
+#define WC_LGRAY 7
+#define WC_DGRAY 8
+#define WC_LBLUE 9
+#define WC_LGREEN 10
+#define WC_LCYAN 11
+#define WC_LRED 12
+#define WC_LMAGENTA 13
+#define WC_YELLOW 14
+#define WC_WHITE 15
+#define WC_WIN_BODY 23         /* 窗口背景（随主题） */
+#define WC_POPUP_BG 33
+#define WC_SCROLLBAR 34
+#define WC_SCROLLTHM 35
+#define WC_TEXT 40             /* 正文颜色（随主题） */
+#define WC_TEXT2 41
+#define WC_PANEL_BORDER 44
+#define WC_HILITE 49           /* 选中行背景 */
+#define WC_HILITE_TEXT 50      /* 选中行文字 */
+typedef struct { int type, a, b, c; } luma_wevent_t;
+int win_open(const char *title, int *w, int *h);
+int win_close(void);
+int win_present(void);
+int win_clear(int color);
+int win_rect(int x, int y, int w, int h, int color);
+int win_frame(int x, int y, int w, int h, int color);
+int win_line(int x0, int y0, int x1, int y1, int color);
+int win_pixel(int x, int y, int color);
+int win_text(int x, int y, int color, const char *s);    /* 8x8 字体，'\n' 换行，行距 10，最多 79 个字符 */
+int win_event(luma_wevent_t *ev, int flags);
 char   *getenv(const char *name);
 int     setenv(const char *name, const char *value, int overwrite);
 int     unsetenv(const char *name);
