@@ -32,6 +32,7 @@ int execv(const char *path, char *const argv[])
 { return ret_errno(luma_syscall3(SYS_EXECVE, (int)path, (int)argv, 0)); }
 int fork(void)            { return ret_errno(luma_syscall3(SYS_FORK, 0, 0, 0)); }
 int wait(int *status)     { return ret_errno(luma_syscall3(SYS_WAIT, (int)status, 0, 0)); }
+int wait_nohang(int *status) { return ret_errno(luma_syscall3(SYS_WAIT, (int)status, 1, 0)); }   /* DAY78a：没有结束的子进程返回 0 */
 int getpid(void)          { return ret_errno(luma_syscall3(SYS_GETPID, 0, 0, 0)); }
 int termmode(int mode)    { return ret_errno(luma_syscall3(SYS_TERMMODE, mode, 0, 0)); }
 int yield(void)           { return ret_errno(luma_syscall3(SYS_YIELD, 0, 0, 0)); }

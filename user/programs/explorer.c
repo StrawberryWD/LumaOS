@@ -272,25 +272,32 @@ static int find_prog(const char *name, char *out, size_t cap)
     return 0;
 }
 
-/* 运行 prog（完整路径），可选一个参数 arg。要先关掉自己的窗口：同时只能有一个用户窗口。 */
+/* 运行 prog（完整路径），可选一个参数 arg。DAY78a：不再等它结束——子进程有自己的窗口，和 Explorer 同时存在；
+ * 子进程结束由主循环里的 wait_nohang 收尸。 */
+static int g_children;
 static int launch(const char *prog, const char *arg)
 {
-    win_close();
     int pid = fork();
     if (pid == 0) {
         char *av[] = { (char *)fs_basename(prog), (char *)arg, NULL };
         execv(prog, av);
         exit(127);
     }
-    int st = 0;
-    if (pid > 0) wait(&st);
-    int w = g_w, h = g_h;
-    if (win_open("Explorer", &w, &h) != 0) return -1;
-    g_w = w; g_h = h;
     if (pid < 0) say("cannot start: %s", strerror(errno));
-    else if (WIFEXITED(st) && WEXITSTATUS(st) == 127) say("cannot run '%s'", fs_basename(prog));
-    else say("'%s' finished", fs_basename(prog));
+    else { g_children++; say("started '%s'", fs_basename(prog)); }
     return 0;
+}
+
+/* 收掉已经结束的子进程；返回 1 = 有变化（要重画）。 */
+static int reap_children(void)
+{
+    int changed = 0, st = 0, pid;
+    while (g_children > 0 && (pid = wait_nohang(&st)) > 0) {
+        g_children--; changed = 1;
+        if (WIFEXITED(st) && WEXITSTATUS(st) == 127) say("cannot run the program%s", "");
+        else say("program finished%s", "");
+    }
+    return changed;
 }
 
 static int open_sel(void)
@@ -400,6 +407,7 @@ static int gui_main(const char *start)
         /* 轮询：最多等 1 秒；没事件时看一眼目录指纹，被别的程序改过就自动刷新 */
         int got = win_event(&ev, WIN_TIMEOUT(1000));
         if (got < 0) break;
+        if (reap_children()) draw();
         if (got == 0) {
             if (g_mode == M_BROWSE && dir_signature() != g_sig) { load_sig(); ensure_visible(); draw(); }
             continue;

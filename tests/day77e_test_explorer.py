@@ -7,7 +7,7 @@
 """
 import shutil, subprocess, sys, os, re, time
 sys.path.insert(0, os.path.dirname(__file__))
-from day43_helpers import Machine, nm_symbol
+from day43_helpers import Machine, nm_symbol, read_sym
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 os.chdir(ROOT)
 fails = []
@@ -31,7 +31,7 @@ finally:
     m.close()
 
 def rd(g, sym):
-    return int.from_bytes(g._read_bytes(nm_symbol("build/kernel.elf", sym), 4), "little", signed=True)
+    return read_sym(g, sym)
 def move_to(g, tx, ty):
     for _ in range(40):
         cx, cy = rd(g, "mouse_x"), rd(g, "mouse_y")

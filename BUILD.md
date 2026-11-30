@@ -23,6 +23,7 @@ sudo apt install build-essential gcc-multilib nasm python3 dosfstools mtools qem
 ```
 ./build.sh                    # GUI build   -> lumaos-5.0.img + lumaos-5.0.iso     (objects in build/)
 LUMAOS_TEXT=1 ./build.sh      # text-mode build for headless debugging -> lumaos-5.0-text.img (build-text/)
+LUMAOS_PAD_KERNEL=480000 LUMAOS_TEXT=1 ./build.sh   # test only: pads kernel.bin (tests/day78a_test_bigkernel.py)
 LUMAOS_FORCE_CHS=1 ./build.sh # loader that never uses INT 13h extensions (tests the CHS fallback)
 ```
 
@@ -30,7 +31,7 @@ The first build also generates the file-system fixtures under `tests/` (`mkfs.fa
 kept afterwards. `LUMAOS_KEEP_FIXTURES=1` keeps them without regenerating. A clean checkout builds in about ten seconds.
 
 What the build does, in order: assemble `boot/` -> compile `kernel/` -> link `kernel.elf` (entry `_start` at `0x10000`,
-`.bss` at `0x100000`) -> `kernel.bin` (must be < 256 KB) -> `tools/build_user.sh` builds `libluma.a` and every
+`.bss` at `0x100000`) -> `kernel.bin` (must be < 512 KB) -> `tools/build_user.sh` builds `libluma.a` and every
 `user/programs/*.c` into `user-out/*.sw` -> `tools/mkfs.lmfs` packs them into the LMFS volumes under
 `System/Sys`, `System/SysApp`, `Public/App` -> the 50 MB disk image (MBR, loader, kernel, LMFS, FAT fixtures) ->
 `tools/mkiso.py` makes the live ISO (`BOOT/CDBOOT.BIN`, `BOOT/KERNEL.BIN`, `BOOT/LMFS.IMG`, font, config).

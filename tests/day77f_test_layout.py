@@ -8,7 +8,7 @@
 """
 import shutil, subprocess, sys, os, re, time
 sys.path.insert(0, os.path.dirname(__file__))
-from day43_helpers import Machine, nm_symbol
+from day43_helpers import Machine, nm_symbol, read_sym
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 os.chdir(ROOT)
 fails = []
@@ -25,7 +25,7 @@ for n in ("help", "version", "info"):
     check("%s.sw built" % n, os.path.exists("user-out/%s.sw" % n))
 end = int(subprocess.run("nm build/kernel.elf | grep ' _end'", shell=True, capture_output=True, text=True).stdout.split()[0], 16)
 check("bss below 0x300000 (_end=%#x)" % end, end < 0x300000)
-check("kernel.bin under 262144 bytes", os.path.getsize("build/kernel.bin") < 262144)
+check("kernel.bin under 524288 bytes", os.path.getsize("build/kernel.bin") < 524288)
 
 # ---- text mode
 shutil.copyfile("lumaos-5.0-text.img", "build-text/test-d77f.img")
@@ -49,7 +49,7 @@ finally:
     m.close()
 
 def rd(g, sym):
-    return int.from_bytes(g._read_bytes(nm_symbol("build/kernel.elf", sym), 4), "little", signed=True)
+    return read_sym(g, sym)
 def move_to(g, tx, ty):
     for _ in range(40):
         cx, cy = rd(g, "mouse_x"), rd(g, "mouse_y")

@@ -270,11 +270,19 @@ extern int g_gui_mode;                       /* 1 once gui_init() has run */
 void gui_modal_open(const char *title, int w, int h,
                     void (*draw)(int cx, int cy, int cw, int ch));
 void gui_modal_close(void);
-void gui_modal_set_hooks(void (*mouse)(int x, int y, int buttons), void (*wheel)(int x, int y, int delta));   /* DAY77d */
-void gui_modal_client_size(int *cw, int *ch);                                                              /* DAY77d */
 int  gui_modal_active(void);
 int  gui_modal_minimized(void);              /* 1 while shrunk to its tab */
 int  gui_modal_take_close(void);             /* 1 once if the user pressed [x] */
+/* DAY78a: 用户窗口（多个，非模态）——外框由 window1.c 管，画布/事件在 userwin.c。回调的第一个参数是窗口号。 */
+typedef void (*gui_uwin_draw_fn)(int id, int cx, int cy, int cw, int ch);
+typedef void (*gui_uwin_mouse_fn)(int id, int x, int y, int buttons);   /* 坐标相对客户区；buttons bit0 左 bit1 右 */
+typedef void (*gui_uwin_wheel_fn)(int id, int x, int y, int delta);
+int  gui_uwin_open(const char *title, int w, int h, gui_uwin_draw_fn draw, gui_uwin_mouse_fn mouse, gui_uwin_wheel_fn wheel);   /* 窗口号，满了 -1 */
+void gui_uwin_close(int id);
+void gui_uwin_client_size(int id, int *cw, int *ch);
+int  gui_uwin_take_close(int id);            /* 1 once if the user pressed [x] */
+int  gui_uwin_focus(void);                   /* 键盘焦点所在的用户窗口，没有 -1 */
+int  gui_uwin_wheel(int delta);
 void gui_modal_pump(void);                   /* repaint one frame + mouse, no key dispatch */
 void gui_set_palette(void);          /* applies palette for current g_theme_light */
 void gui_apply_theme(int light);     /* sets g_theme_light and re-applies palette  */

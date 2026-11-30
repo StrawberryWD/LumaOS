@@ -160,7 +160,7 @@ ext_checked:
     add  eax, 2047
     shr  eax, 11                            ; -> 2048-byte sectors
     jz   cd_bad_table
-    cmp  eax, 128                           ; 128 x 2048 = 256 KB = what build.sh allows (DAY64: was 96 = 192 KB)
+    cmp  eax, 256                           ; 256 x 2048 = 512 KB = what build.sh allows (DAY78a: was 128 = 256 KB)
     ja   cd_bad_table
     mov  [cd_left], eax
     mov  eax, [cd_table + 16]
@@ -204,7 +204,7 @@ ext_checked:
 %else
     cmp  byte [use_chs], 0
     jne  load_chs
-    ; DAY70+: HD kernel read in 8 chunks of 64 sectors (32 KB) = 512 sectors = 256 KB, each chunk retried
+    ; DAY70+: HD kernel read in chunks of 64 sectors (32 KB); DAY78a: 16 chunks = 1024 sectors = 512 KB (physical 0x10000-0x8FFFF, below the EBDA at 0x9FC00), each chunk retried
     ;        3 times with a drive reset in between. Why: the old 4 x 128-sector calls are legal for AH=42h
     ;        but some BIOSes (VMware's among them in some configurations) reject or mis-handle >64
     ;        sectors per call; the failure landed in disk_err (cli;hlt), which VMware reports as
@@ -214,7 +214,7 @@ ext_checked:
     mov  word [hd_dap + 4], 0               ; offset 0
     mov  word [hd_dap + 6], 0x1000          ; segment: physical 0x10000
     mov  dword [hd_dap + 8], 6              ; LBA (build.sh: dd seek=6)
-    mov  byte [hd_n], 8
+    mov  byte [hd_n], 16                    ; DAY78a: 16 chunks x 32 KB = 512 KB (was 8 = 256 KB)
 .hd_loop:
     mov  byte [hd_try], 3
 .hd_retry:
@@ -238,7 +238,7 @@ ext_checked:
 
     ; ---- DAY69: CHS fallback (hard disk only) ----------------------------------------------------
     ; AH=08h gives the geometry the BIOS uses for this drive: CL[5:0] = sectors per track,
-    ; DH = highest head number. Then for every one of the 512 kernel sectors (LBA 6..517):
+    ; DH = highest head number. Then for every one of the 1024 kernel sectors (LBA 6..1029):
     ;     track = LBA / spt, sector = LBA % spt + 1, head = track % heads, cylinder = track / heads
     ; and read it with AH=02h into ES:0000, advancing ES by 32 paragraphs (512 bytes) each time.
     ; One sector per call is the simplest thing that can never cross a track boundary (a CHS read
@@ -261,7 +261,7 @@ load_chs:
     xor  ax, ax
     mov  es, ax                             ; AH=08h clobbers ES:DI on some BIOSes
     mov  dword [chs_lba], 6
-    mov  word  [chs_left], 512
+    mov  word  [chs_left], 1024             ; DAY78a: 1024 sectors = 512 KB (was 512)
     mov  word  [chs_seg], 0x1000
 .chs_next:
     mov  eax, [chs_lba]

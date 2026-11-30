@@ -673,7 +673,21 @@ echo "[ld]   kernel.bin = $SZ bytes"
 # DAY64: 196608 -> 262144 (loader.asm: 4 x 128 sectors on HD, 128 x 2048-byte sectors on CD) and an
 #        oversize kernel is now a build ERROR instead of a warning nobody reads — a kernel that does not
 #        fit boots with its tail missing, which looks like a random crash.
-MAX_LOAD=262144
+# DAY78a: 262144 -> 524288 (loader.asm: 16 x 64-sector chunks on HD, 256 x 2048-byte sectors on CD, 1024 sectors in the CHS
+#        fallback). The image is read in real mode into 0x10000..0x8FFFF (conventional memory below the EBDA at 0x9FC00);
+#        the kernel .bss starts at 0x100000, so the two never meet. The next fixture on the disk is at LBA 2500, kernel at LBA 6..1029.
+MAX_LOAD=524288
+# LUMAOS_PAD_KERNEL=N appends a recognisable pattern up to N bytes (test only: tests/day78a_test_bigkernel.py proves that the
+# loaders really read past 256 KB; the padding is never executed).
+if [ -n "${LUMAOS_PAD_KERNEL:-}" ] && [ "$SZ" -lt "$LUMAOS_PAD_KERNEL" ]; then
+    python3 - "$BUILD/kernel.bin" "$LUMAOS_PAD_KERNEL" <<'PYEOF'
+import sys
+p, n = sys.argv[1], int(sys.argv[2]); d = bytearray(open(p, "rb").read())
+while len(d) < n: d += b"LUMAPAD!" + (len(d) // 8).to_bytes(4, "little") + b"\xA5\x5A\xA5\x5A"[:4]
+open(p, "wb").write(d[:n])
+PYEOF
+    SZ=$(stat -c%s "$BUILD/kernel.bin"); echo "[pad]  kernel.bin padded to $SZ bytes (test)"
+fi
 if [ "$SZ" -gt "$MAX_LOAD" ]; then
     die "kernel.bin ($SZ bytes) exceeds loader capacity ($MAX_LOAD bytes)"
 fi
@@ -1306,7 +1320,7 @@ echo "[lmfs] $SYSLMFS ($(stat -c%s "$SYSLMFS") bytes): welcome.txt + example pro
 python3 tools/mkfont.py -o "$BUILD/sys8x8.fnt" >/dev/null || die "mkfont.py"
 ISO="${IMG%.img}.iso"
 KSZ=$(stat -c%s "$BUILD/kernel.bin" 2>/dev/null || stat -f%z "$BUILD/kernel.bin")
-if [ "$KSZ" -gt 262144 ]; then die "kernel.bin ($KSZ bytes) is larger than the CD loader's 128 x 2048-byte limit"; fi
+if [ "$KSZ" -gt 524288 ]; then die "kernel.bin ($KSZ bytes) is larger than the CD loader's 256 x 2048-byte limit"; fi
 python3 tools/mkiso.py -o "$ISO" --volume LUMAOS --boot "$BUILD/cdboot.bin" \
     --add "BOOT/KERNEL.BIN=$BUILD/kernel.bin" --add "BOOT/LMFS.IMG=$SYSLMFS" \
     --add "FONTS/SYS8X8.FNT=$BUILD/sys8x8.fnt" --add "ETC/LUMAOS.CFG=resources/LUMAOS.CFG" \

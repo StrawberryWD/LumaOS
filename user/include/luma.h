@@ -335,6 +335,7 @@ int   execv(const char *path, char *const argv[]);
  * getpid()：没 fork 过的程序是 1。yield()：把 CPU 让给别的进程（今天没有时钟抢占，进程只在 wait/yield/exit 时切换）。 */
 int   fork(void);
 int   wait(int *status);
+int   wait_nohang(int *status);   /* DAY78a：不等；有已结束的子进程返回它的 pid，没有返回 0，没有子进程 -1 (ECHILD) */
 int   getpid(void);
 int   yield(void);
 /* DAY77a: 标准输入。read(0, ...) / getchar() / fgets(s, n, stdin) 读键盘。

@@ -21,56 +21,73 @@ extern const unsigned char *font_glyph(char c);
 #define CANVAS_MIN_W 64
 #define CANVAS_MIN_H 48
 #define QN 64
+#define UWN 6                                              /* 同时最多 6 个用户窗口（window1.c 里 UW_MAX 同值） */
 
 /* 画布放在页框池里（pmm_alloc），不放 .bss：.bss 只有 0x100000~0x2FFFFF 这 2 MB（后面就是 0x300000 的 GUI 后备缓冲，
  * 见 fsops.c 里 XFER_PHYS 的说明），装不下 900 KB。页框不连续，所以画布按“行”组织：
- * 一个页框放 4096/宽 行（宽 800 -> 5 行），g_rowp[y] 指向第 y 行。页框池恒等映射，内核可以直接读写。 */
+ * 一个页框放 4096/宽 行（宽 800 -> 5 行），rowp[y] 指向第 y 行。页框池恒等映射，内核可以直接读写。 */
 #define CANVAS_FRAMES 256
-static uint8_t *g_rowp[CANVAS_MAX_H];
-static uint32_t g_frames[CANVAS_FRAMES];
-static int g_nframes;
-static int g_open, g_owner, g_cw, g_ch;
+/* DAY78a: 每个用户程序一个窗口（槽）；槽按“拥有者 pid”找。gid = window1.c 里的窗口号（回调的第一个参数）。 */
+typedef struct {
+    int used, pid, gid, cw, ch;
+    uint8_t *rowp[CANVAS_MAX_H];
+    uint32_t frames[CANVAS_FRAMES];
+    int nframes;
+    luma_wevent_t q[QN];
+    int qh, qn, prev_btn;
+} uwin_t;
+static uwin_t g_w[UWN];
+static int g_kill_pid;                                    /* Ctrl+C 被别的进程读到时，记下该杀谁（焦点窗口的拥有者） */
 
-static int canvas_alloc(int w, int h)
+static uwin_t *slot_of_gid(int gid)
+{
+    for (int i = 0; i < UWN; i++) if (g_w[i].used && g_w[i].gid == gid) return &g_w[i];
+    return (uwin_t *)0;
+}
+static uwin_t *mine(void)
+{
+    int pid = proc_getpid();
+    for (int i = 0; i < UWN; i++) if (g_w[i].used && g_w[i].pid == pid) return &g_w[i];
+    return (uwin_t *)0;
+}
+
+static int canvas_alloc(uwin_t *u, int w, int h)
 {
     int rpf = 4096 / w;                                   /* 每页框放几行（w <= 1280 -> 至少 3） */
     int need = (h + rpf - 1) / rpf;
-    g_nframes = 0;
+    u->nframes = 0;
     for (int i = 0; i < need; i++) {
         uint32_t pa = pmm_alloc();                        /* 已清零 */
         if (!pa) {
-            while (g_nframes > 0) pmm_free(g_frames[--g_nframes]);
+            while (u->nframes > 0) pmm_free(u->frames[--u->nframes]);
             return -1;
         }
-        g_frames[g_nframes++] = pa;
+        u->frames[u->nframes++] = pa;
     }
     for (int y = 0; y < h; y++)
-        g_rowp[y] = (uint8_t *)(uintptr_t)(g_frames[y / rpf] + (uint32_t)(y % rpf) * (uint32_t)w);
+        u->rowp[y] = (uint8_t *)(uintptr_t)(u->frames[y / rpf] + (uint32_t)(y % rpf) * (uint32_t)w);
     return 0;
 }
 
-static void canvas_free(void)
+static void canvas_free(uwin_t *u)
 {
-    while (g_nframes > 0) pmm_free(g_frames[--g_nframes]);
+    while (u->nframes > 0) pmm_free(u->frames[--u->nframes]);
 }
-static luma_wevent_t g_q[QN];
-static int g_qh, g_qn;
-static int g_prev_btn;
 
-static void push(int type, int a, int b, int c, int d)
+static void push(uwin_t *u, int type, int a, int b, int c, int d)
 {
-    if (type == WE_MOUSE_MOVE && g_qn > 0) {                 /* 连续 MOVE 合并成最新的 */
-        luma_wevent_t *last = &g_q[(g_qh + g_qn - 1) % QN];
+    if (type == WE_MOUSE_MOVE && u->qn > 0) {                /* 连续 MOVE 合并成最新的 */
+        luma_wevent_t *last = &u->q[(u->qh + u->qn - 1) % QN];
         if (last->type == WE_MOUSE_MOVE) { last->a = a; last->b = b; last->c = c; last->d = 0; return; }
     }
-    if (g_qn == QN) return;
-    luma_wevent_t *e = &g_q[(g_qh + g_qn) % QN];
+    if (u->qn == QN) return;
+    luma_wevent_t *e = &u->q[(u->qh + u->qn) % QN];
     e->type = type; e->a = a; e->b = b; e->c = c; e->d = d;
-    g_qn++;
+    u->qn++;
 }
 
 /* 连击计数（d 字段）：同一个键、500 ms 内、离上一次按下不超过 4 像素 = 连击数 +1，否则从 1 开始。
- * 内核数，程序只看 d：d == 2 就是双击，d == 3 三击。 */
+ * 内核数，程序只看 d：d == 2 就是双击，d == 3 三击。只有一个鼠标，所以状态是全局的。 */
 /* 取值对齐主流桌面的默认：Windows DoubleClickTime 500 ms（macOS 默认也约 0.5 s；GNOME/KDE 400 ms，GTK/Qt 距离 5 px，Windows 4 px 矩形）。
  * 两次“按下”之间计时（和 Windows 一样不是松开到按下），所以按住不放不会变成双击。 */
 #define CLICK_MS 500
@@ -91,31 +108,40 @@ static int click_count(int x, int y, int pressed)
     return g_clicks;
 }
 
-static void on_mouse(int x, int y, int buttons)
+static void on_mouse(int gid, int x, int y, int buttons)
 {
-    int pressed  = buttons & ~g_prev_btn;
-    int released = g_prev_btn & ~buttons;
-    g_prev_btn = buttons;
-    if (pressed)       push(WE_MOUSE_DOWN, x, y, buttons, click_count(x, y, pressed));
-    else if (released) push(WE_MOUSE_UP,   x, y, buttons, 0);
-    else               push(WE_MOUSE_MOVE, x, y, buttons, 0);
+    uwin_t *u = slot_of_gid(gid);
+    if (!u) return;
+    int pressed  = buttons & ~u->prev_btn;
+    int released = u->prev_btn & ~buttons;
+    u->prev_btn = buttons;
+    if (pressed)       push(u, WE_MOUSE_DOWN, x, y, buttons, click_count(x, y, pressed));
+    else if (released) push(u, WE_MOUSE_UP,   x, y, buttons, 0);
+    else               push(u, WE_MOUSE_MOVE, x, y, buttons, 0);
 }
 
-static void on_wheel(int x, int y, int delta) { push(WE_WHEEL, x, y, delta, 0); }
-
-static void draw_cb(int cx, int cy, int cw, int ch)
+static void on_wheel(int gid, int x, int y, int delta)
 {
-    int w = g_cw < cw ? g_cw : cw, h = g_ch < ch ? g_ch : ch;
+    uwin_t *u = slot_of_gid(gid);
+    if (u) push(u, WE_WHEEL, x, y, delta, 0);
+}
+
+static void draw_cb(int gid, int cx, int cy, int cw, int ch)
+{
+    uwin_t *u = slot_of_gid(gid);
+    if (!u) return;
+    int w = u->cw < cw ? u->cw : cw, h = u->ch < ch ? u->ch : ch;
     for (int y = 0; y < h; y++)
-        vga_blit8(cx, cy + y, w, 1, g_rowp[y], g_cw);
+        vga_blit8(cx, cy + y, w, 1, u->rowp[y], u->cw);
 }
-
-static int mine(void) { return g_open && g_owner == proc_getpid(); }
 
 int32_t userwin_open(uint32_t utitle, uint32_t usize)
 {
     if (!g_gui_mode) return -LUMA_ENODEV;
-    if (g_open || gui_modal_active()) return -LUMA_EBUSY;
+    if (mine() || gui_modal_active()) return -LUMA_EBUSY;     /* 每个程序一个窗口；write 编辑器开着时也不行 */
+    uwin_t *u = (uwin_t *)0;
+    for (int i = 0; i < UWN; i++) if (!g_w[i].used) { u = &g_w[i]; break; }
+    if (!u) return -LUMA_EBUSY;                               /* 窗口满了 */
     char title[48];
     uint32_t i = 0;
     for (; i < sizeof title; i++) {
@@ -131,47 +157,56 @@ int32_t userwin_open(uint32_t utitle, uint32_t usize)
     int w = sz[0], h = sz[1];
     if (w < CANVAS_MIN_W || h < CANVAS_MIN_H || w > CANVAS_MAX_W || h > CANVAS_MAX_H) return -LUMA_EINVAL;
 
-    gui_modal_open(title, w + 4, h + TITLEBAR_H + 3, draw_cb);   /* 外框 = 客户区 + 边框/标题栏；超过桌面会被裁剪 */
-    gui_modal_client_size(&g_cw, &g_ch);
-    if (g_cw > CANVAS_MAX_W) g_cw = CANVAS_MAX_W;
-    if (g_ch > CANVAS_MAX_H) g_ch = CANVAS_MAX_H;
-    if (canvas_alloc(g_cw, g_ch) != 0) { gui_modal_close(); return -LUMA_ENOMEM; }
-    for (int y = 0; y < g_ch; y++) memset(g_rowp[y], COL_WIN_BODY, (size_t)g_cw);
-    g_qh = g_qn = 0; g_prev_btn = 0; g_clicks = 0;
-    g_owner = proc_getpid();
-    g_open = 1;
-    gui_modal_set_hooks(on_mouse, on_wheel);
-    sz[0] = g_cw; sz[1] = g_ch;
+    int gid = gui_uwin_open(title, w + 4, h + TITLEBAR_H + 3, draw_cb, on_mouse, on_wheel);   /* 外框 = 客户区 + 边框/标题栏；超过桌面会被裁剪 */
+    if (gid < 0) return -LUMA_EBUSY;
+    int cw, ch;
+    gui_uwin_client_size(gid, &cw, &ch);
+    if (cw > CANVAS_MAX_W) cw = CANVAS_MAX_W;
+    if (ch > CANVAS_MAX_H) ch = CANVAS_MAX_H;
+    if (canvas_alloc(u, cw, ch) != 0) { gui_uwin_close(gid); return -LUMA_ENOMEM; }
+    for (int y = 0; y < ch; y++) memset(u->rowp[y], COL_WIN_BODY, (size_t)cw);
+    u->qh = u->qn = 0; u->prev_btn = 0; g_clicks = 0;
+    u->cw = cw; u->ch = ch; u->gid = gid; u->pid = proc_getpid();
+    u->used = 1;
+    sz[0] = cw; sz[1] = ch;
     return 0;
+}
+
+static void drop(uwin_t *u)
+{
+    gui_uwin_close(u->gid);
+    canvas_free(u);
+    u->used = 0;
 }
 
 int32_t userwin_close(void)
 {
-    if (!mine()) return -LUMA_EBADF;
-    gui_modal_close();
-    canvas_free();
-    g_open = 0;
+    uwin_t *u = mine();
+    if (!u) return -LUMA_EBADF;
+    drop(u);
     return 0;
 }
 
 void userwin_reset(void)
 {
-    if (mine()) { gui_modal_close(); canvas_free(); g_open = 0; }
+    uwin_t *u = mine();
+    if (u) drop(u);
 }
 
+static uwin_t *g_cur;                                      /* 正在画的窗口（userwin_draw 开头设好） */
 static inline void put(int x, int y, int c)
 {
-    if ((unsigned)x < (unsigned)g_cw && (unsigned)y < (unsigned)g_ch) g_rowp[y][x] = (uint8_t)c;
+    if ((unsigned)x < (unsigned)g_cur->cw && (unsigned)y < (unsigned)g_cur->ch) g_cur->rowp[y][x] = (uint8_t)c;
 }
 
 static void fill(int x, int y, int w, int h, int c)
 {
     if (x < 0) { w += x; x = 0; }
     if (y < 0) { h += y; y = 0; }
-    if (x + w > g_cw) w = g_cw - x;
-    if (y + h > g_ch) h = g_ch - y;
+    if (x + w > g_cur->cw) w = g_cur->cw - x;
+    if (y + h > g_cur->ch) h = g_cur->ch - y;
     for (int r = 0; r < h; r++)
-        for (int i = 0; i < w; i++) g_rowp[y + r][x + i] = (uint8_t)c;
+        for (int i = 0; i < w; i++) g_cur->rowp[y + r][x + i] = (uint8_t)c;
 }
 
 static void line(int x0, int y0, int x1, int y1, int c)
@@ -209,16 +244,33 @@ static void present(void)
     disable_interrupts();
 }
 
+/* 键盘：谁读到都行，按键送给“键盘焦点所在的窗口”（最上面没最小化的那个）的队列。Ctrl+C 杀焦点窗口的拥有者。 */
+static void route_input(void)
+{
+    for (;;) {
+        unsigned char k = keyboard_read();
+        if (!k) break;
+        uwin_t *f = slot_of_gid(gui_uwin_focus());
+        if (f) push(f, WE_KEY, k, 0, 0, 0);
+    }
+    if (keyboard_take_ctrl_c()) {
+        uwin_t *f = slot_of_gid(gui_uwin_focus());
+        g_kill_pid = f ? f->pid : proc_getpid();
+    }
+}
+
 int32_t userwin_draw(uint32_t udraw)
 {
-    if (!mine()) return -LUMA_EBADF;
+    uwin_t *u = mine();
+    if (!u) return -LUMA_EBADF;
+    g_cur = u;
     if (!luma_user_range_ok(udraw, sizeof(luma_wdraw_t))) return -LUMA_EFAULT;
     luma_wdraw_t d;
     memcpy(&d, (const void *)(uintptr_t)udraw, sizeof d);
     d.text[sizeof d.text - 1] = 0;
     switch (d.op) {
-    case WD_PRESENT: present(); break;
-    case WD_CLEAR:   fill(0, 0, g_cw, g_ch, d.a); break;
+    case WD_PRESENT: present(); proc_yield(); break;     /* DAY78a: 也让别的进程跑一会儿 */
+    case WD_CLEAR:   fill(0, 0, u->cw, u->ch, d.a); break;
     case WD_RECT:    fill(d.a, d.b, d.c, d.d, d.e); break;
     case WD_FRAME:
         if (d.c > 0 && d.d > 0) {
@@ -236,29 +288,30 @@ int32_t userwin_draw(uint32_t udraw)
 
 int32_t userwin_event(uint32_t uev, uint32_t flags)
 {
-    if (!mine()) return -LUMA_EBADF;
+    uwin_t *u = mine();
+    if (!u) return -LUMA_EBADF;
     if (!luma_user_range_ok(uev, sizeof(luma_wevent_t))) return -LUMA_EFAULT;
     uint32_t t0 = clock_ms(), tmo = flags >> WIN_TMO_SHIFT;   /* 轮询：flags 的高位是超时毫秒数 */
     for (;;) {
         luma_wevent_t ev; int have = 0;
-        if (g_qn > 0) {
-            ev = g_q[g_qh]; g_qh = (g_qh + 1) % QN; g_qn--; have = 1;
-        } else if (gui_modal_take_close()) {
+        route_input();
+        if (g_kill_pid && g_kill_pid == u->pid) { g_kill_pid = 0; elf_kill_ctrl_c(); }   /* 不返回 */
+        if (u->qn > 0) {
+            ev = u->q[u->qh]; u->qh = (u->qh + 1) % QN; u->qn--; have = 1;
+        } else if (gui_uwin_take_close(u->gid)) {
             ev.type = WE_CLOSE; ev.a = ev.b = ev.c = ev.d = 0; have = 1;
-        } else {
-            unsigned char k = keyboard_read();
-            if (k) { ev.type = WE_KEY; ev.a = k; ev.b = ev.c = ev.d = 0; have = 1; }
         }
         if (have) {
             memcpy((void *)(uintptr_t)uev, &ev, sizeof ev);
             return 1;
         }
-        if (keyboard_take_ctrl_c())
-            elf_kill_ctrl_c();                               /* 不返回 */
         if (flags & WIN_NOWAIT)
             return 0;
         if (tmo && clock_ms() - t0 >= tmo)
             return 0;                                        /* 超时：没有事件 */
         present();                                           /* 等待期间每次循环重绘一帧（内部限 ~60 fps） */
+        proc_yield();                                        /* DAY78a：让别的进程（别的窗口）也跑一会儿 */
+        u = mine();
+        if (!u) return -LUMA_EBADF;
     }
 }

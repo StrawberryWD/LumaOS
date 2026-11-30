@@ -34,7 +34,9 @@
 #define PROC_KSTACK 8192       /* 每个子进程的内核栈 */
 
 int  proc_fork(void);                        /* SYS_FORK：成功返回子 pid（父进程里），-errno 失败 */
-int  proc_wait(uint32_t ustatus);            /* SYS_WAIT：返回已结束子进程的 pid，*ustatus = 状态；-ECHILD / -EFAULT */
+#define PROC_WNOHANG 1                       /* DAY78a：proc_wait 的 flags：没有已结束的子进程就返回 0，不等 */
+int  proc_wait(uint32_t ustatus, uint32_t flags);   /* SYS_WAIT：返回已结束子进程的 pid，*ustatus = 状态；-ECHILD / -EFAULT；WNOHANG 时没有则 0 */
+int  proc_spawn(const char *cmdline);        /* DAY78a：内核里“fork+exec”：和调用者并行跑一个新程序（"NAME[.sw] 参数…"）。要在有用户程序在跑时用；成功返回新 pid */
 int  proc_getpid(void);                      /* SYS_GETPID：没有 fork 过也能用（返回 1） */
 void proc_yield(void);                       /* SYS_YIELD */
 void proc_on_exit(int code, int via);        /* 所有“程序结束”的地方在 elf_sys_exit 之前调用；子进程不返回 */

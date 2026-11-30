@@ -227,3 +227,27 @@ class Machine:
                 self.proc.wait(timeout=5)
             except subprocess.TimeoutExpired:
                 self.proc.kill()
+
+
+# ---- DAY78a: user windows (kernel/gui/window1.c uw[] / uw_z[] / uw_zn) ----------------------------------------------
+UW_SIZE = 124                       # sizeof(uw_t): 16 ints + char title[48] + 3 function pointers
+UW_FIELDS = {"x": 4, "y": 8, "w": 12, "h": 16, "min": 24}
+def read_int(g, sym, off=0):
+    return int.from_bytes(g._read_bytes(nm_symbol("build/kernel.elf", sym) + off, 4), "little", signed=True)
+def uw_count(g): return read_int(g, "uw_zn")
+def uw_ids(g):
+    """window ids from the bottom to the top of the stack"""
+    return [read_int(g, "uw_z", 4 * i) for i in range(read_int(g, "uw_zn"))]
+def uw_field(g, wid, name): return read_int(g, "uw", wid * UW_SIZE + UW_FIELDS[name])
+def uw_top(g):
+    """window id of the topmost, not minimised user window (the keyboard focus), or -1"""
+    for wid in reversed(uw_ids(g)):
+        if not uw_field(g, wid, "min"): return wid
+    return -1
+def read_sym(g, sym):
+    """read_sym(g, "modal_w") etc. keep working for the Day 77d/e tests: they now mean the topmost user window"""
+    if sym == "modal_on": return 1 if uw_top(g) >= 0 else 0
+    if sym.startswith("modal_") and sym[6:] in ("x", "y", "w", "h"):
+        wid = uw_top(g)
+        return uw_field(g, wid, sym[6:]) if wid >= 0 else 0
+    return read_int(g, sym)

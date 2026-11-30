@@ -128,6 +128,8 @@
 
 #include "../core/kernel.h"
 #include "gui.h"
+#include "../proc/proc.h"
+#include "../mm/aspace.h"
 #include "../drivers/keyboard.h"
 #include "../fs/vfs/vfs.h"      /* DAY43: vfs_root / vfs_mount_name_of() for the prompt */
 #include "../shell/shell.h"    /* DAY43: shell_get_cwd() */
@@ -234,6 +236,7 @@ static void gui_window_raise(int id)
 }
 
 static int prev_mx = 0, prev_my = 0, prev_ml = 0, prev_mr = 0;
+static int click_prev_left = 0;       /* DAY78a: gui_handle_mouse 里判断“刚按下”用的上一次左键状态 */
 
 
 /* ---- drag state ---- */
@@ -416,6 +419,7 @@ static void gui_fit_rect(int *x, int *y, int *w, int *h)
 
 /* Re-fit every window after the desktop rectangle changed (resolution or dock position).
  * old_dw/old_dh = the OLD desktop size: a window that covered it keeps covering the new one. */
+static void uw_refit(void);
 static void gui_refit_windows(int old_dw, int old_dh)
 {
     for (int i = 0; i < MAX_WINDOWS; i++) {
@@ -434,6 +438,7 @@ static void gui_refit_windows(int old_dw, int old_dh)
         }
         if (win_saved_w[i] > 0) gui_fit_rect(&win_saved_x[i], &win_saved_y[i], &win_saved_w[i], &win_saved_h[i]);
     }
+    uw_refit();
     g_terminal.redraw_needed = 1;
 }
 
@@ -1744,11 +1749,6 @@ static int   modal_x, modal_y, modal_w, modal_h;
 static int   modal_max = 0, modal_min = 0, modal_close_req = 0;
 static int   modal_sx, modal_sy, modal_sw, modal_sh;      /* geometry to restore */
 static int   modal_drag = 0, modal_dox = 0, modal_doy = 0;
-/* DAY77d: 用户窗口（kernel/gui/userwin.c）借用模态窗口：鼠标/滚轮事件通过这两个钩子送给它。坐标相对客户区左上角；
- * buttons: bit0 = 左键，bit1 = 右键。左键按下后到松开之前（拖动）事件一直送，哪怕鼠标已经移出客户区。 */
-static void (*g_modal_mouse_hook)(int x, int y, int buttons) = 0;
-static void (*g_modal_wheel_hook)(int x, int y, int delta) = 0;
-static int   modal_cdrag = 0;
 static char  modal_title[48];
 static void (*g_modal_draw)(int, int, int, int) = (void (*)(int,int,int,int))0;
 
@@ -1778,19 +1778,8 @@ void gui_modal_open(const char *title, int w, int h,
     g_terminal.redraw_needed = 1;
 }
 
-void gui_modal_set_hooks(void (*mouse)(int, int, int), void (*wheel)(int, int, int))
-{
-    g_modal_mouse_hook = mouse; g_modal_wheel_hook = wheel; modal_cdrag = 0;
-}
-
-void gui_modal_client_size(int *cw, int *ch)
-{
-    *cw = modal_w - 4; *ch = modal_h - TITLEBAR_H - 3;
-}
-
 void gui_modal_close(void)
 {
-    g_modal_mouse_hook = 0; g_modal_wheel_hook = 0; modal_cdrag = 0;
     modal_on = 0; modal_max = modal_min = modal_close_req = modal_drag = 0;
     g_modal_draw = (void (*)(int,int,int,int))0;
     g_terminal.redraw_needed = 1;
@@ -1842,23 +1831,6 @@ static int modal_mouse(int x, int y, int left, int click)
         return 0;
     }
 
-    if (g_modal_mouse_hook) {                              /* DAY77d: 客户区的鼠标事件交给用户窗口 */
-        int ccx = modal_x + 2, ccy = modal_y + TITLEBAR_H + 1;
-        int ccw = modal_w - 4, cch = modal_h - TITLEBAR_H - 3;
-        int inside = x >= ccx && x < ccx + ccw && y >= ccy && y < ccy + cch;
-        int btn = (left ? 1 : 0) | (mouse_right_button ? 2 : 0);
-        if (modal_cdrag) {
-            g_modal_mouse_hook(x - ccx, y - ccy, btn);
-            if (!left) modal_cdrag = 0;
-            return 1;
-        }
-        if (inside) {
-            if (click) modal_cdrag = 1;
-            g_modal_mouse_hook(x - ccx, y - ccy, btn);
-            return 1;
-        }
-    }
-
     if (click && x >= modal_x && x < modal_x + modal_w &&
                  y >= modal_y && y < modal_y + modal_h) {
         int b = chrome_button_at(x, y, modal_x, modal_y, modal_w);
@@ -1904,6 +1876,233 @@ static void modal_draw(void)
                      modal_w - 4, modal_h - TITLEBAR_H - 3);
 }
 
+
+/* ===================================================================================================================
+ * DAY78a: 用户窗口（多个）。userwin.c 里每个用户程序最多开一个，这里管它们的外框：标题栏 [_][ ][x]、拖动、最大化、最小化成
+ * 底部的小标签、叠放顺序和焦点。和 `write` 的模态窗口不同，它们不是模态：桌面、Dock、内置窗口照常响应点击；
+ * 窗口内容（画布）和事件队列在 userwin.c，这里只通过回调画/送鼠标。用户窗口总是画在内置窗口之上（内置窗口在 windows[]/z_order[]
+ * 里，没有并进同一个叠放序，是个已知限制）。
+ * =================================================================================================================== */
+#define UW_MAX 6
+typedef struct {
+    int used, x, y, w, h, max, min, close_req, drag, dox, doy, sx, sy, sw, sh, cdrag;
+    char title[48];
+    gui_uwin_draw_fn  draw;
+    gui_uwin_mouse_fn mouse;
+    gui_uwin_wheel_fn wheel;
+} uw_t;
+static uw_t uw[UW_MAX];
+static int  uw_z[UW_MAX], uw_zn;                 /* 叠放顺序：下标 0 = 最底，uw_zn-1 = 最顶 */
+
+static void uw_raise(int id)
+{
+    int at = -1;
+    for (int i = 0; i < uw_zn; i++) if (uw_z[i] == id) at = i;
+    if (at < 0 || at == uw_zn - 1) return;
+    for (int i = at; i < uw_zn - 1; i++) uw_z[i] = uw_z[i + 1];
+    uw_z[uw_zn - 1] = id;
+    g_terminal.redraw_needed = 1;
+}
+
+int gui_uwin_focus(void)                          /* 最上面的、没最小化的用户窗口；没有 -1 */
+{
+    for (int i = uw_zn - 1; i >= 0; i--)
+        if (!uw[uw_z[i]].min) return uw_z[i];
+    return -1;
+}
+
+int gui_uwin_open(const char *title, int w, int h, gui_uwin_draw_fn draw, gui_uwin_mouse_fn mouse, gui_uwin_wheel_fn wheel)
+{
+    int id = -1;
+    for (int i = 0; i < UW_MAX; i++) if (!uw[i].used) { id = i; break; }
+    if (id < 0) return -1;
+    if (w > DESK_W) w = DESK_W;
+    if (h > DESK_H) h = DESK_H;
+    uw_t *u = &uw[id];
+    memset(u, 0, sizeof *u);
+    u->used = 1; u->w = w; u->h = h;
+    int off = uw_zn * 26;                         /* 每多一个窗口错开一点，不会完全盖住前一个 */
+    u->x = DESK_X + (DESK_W - w) / 2 + off - 26;
+    u->y = DESK_Y + (DESK_H - h) / 2 + off - 26;
+    if (u->x + w > DESK_X + DESK_W) u->x = DESK_X + DESK_W - w;
+    if (u->y + h > DESK_Y + DESK_H) u->y = DESK_Y + DESK_H - h;
+    if (u->x < DESK_X) u->x = DESK_X;
+    if (u->y < DESK_Y) u->y = DESK_Y;
+    int i = 0;
+    while (title[i] && i < 47) { u->title[i] = title[i]; i++; }
+    u->title[i] = 0;
+    u->draw = draw; u->mouse = mouse; u->wheel = wheel;
+    uw_z[uw_zn++] = id;
+    g_terminal.redraw_needed = 1;
+    return id;
+}
+
+void gui_uwin_client_size(int id, int *cw, int *ch)
+{
+    *cw = uw[id].w - 4; *ch = uw[id].h - TITLEBAR_H - 3;
+}
+
+void gui_uwin_close(int id)
+{
+    if (id < 0 || id >= UW_MAX || !uw[id].used) return;
+    uw[id].used = 0;
+    int j = 0;
+    for (int i = 0; i < uw_zn; i++) if (uw_z[i] != id) uw_z[j++] = uw_z[i];
+    uw_zn = j;
+    g_terminal.redraw_needed = 1;
+}
+
+int gui_uwin_take_close(int id) { int r = uw[id].close_req; uw[id].close_req = 0; return r; }
+
+static void uw_chip_rect(int id, int *x, int *y, int *w, int *h)
+{
+    int n = (int)strlen(uw[id].title);
+    if (n > 14) n = 14;
+    int xx = DESK_X + 8;
+    for (int i = 0; i < id; i++) {                 /* 前面已最小化的窗口的标签占掉的宽度 */
+        if (uw[i].used && uw[i].min) {
+            int m = (int)strlen(uw[i].title); if (m > 14) m = 14;
+            xx += m * 8 + 28 + 6;
+        }
+    }
+    *w = n * 8 + 28; *h = MODAL_CHIP_H; *x = xx; *y = DESK_Y + DESK_H - MODAL_CHIP_H - 6;
+}
+
+static void uw_toggle_max(int id)
+{
+    uw_t *u = &uw[id];
+    if (!u->max) {
+        u->sx = u->x; u->sy = u->y; u->sw = u->w; u->sh = u->h;
+        u->x = DESK_X; u->y = DESK_Y; u->w = DESK_W; u->h = DESK_H; u->max = 1;
+    } else {
+        u->x = u->sx; u->y = u->sy; u->w = u->sw; u->h = u->sh; u->max = 0;
+    }
+    g_terminal.redraw_needed = 1;
+}
+
+/* 鼠标。返回 1 = 这次事件被用户窗口吃掉了。 */
+static int uw_mouse(int x, int y, int left, int click)
+{
+    int btn = (left ? 1 : 0) | (mouse_right_button ? 2 : 0);
+    for (int id = 0; id < UW_MAX; id++) {
+        uw_t *u = &uw[id];
+        if (!u->used) continue;
+        if (u->drag) {                                    /* 拖动标题栏（鼠标出了窗口也继续） */
+            if (left) {
+                int nx = x - u->dox, ny = y - u->doy;
+                if (nx < DESK_X) nx = DESK_X;
+                if (ny < DESK_Y) ny = DESK_Y;
+                if (nx + u->w > SCREEN_W) nx = SCREEN_W - u->w;
+                if (ny + u->h > SCREEN_H) ny = SCREEN_H - u->h;
+                u->x = nx; u->y = ny;
+                g_terminal.redraw_needed = 1;
+                return 1;
+            }
+            u->drag = 0;
+        }
+        if (u->cdrag) {                                   /* 在客户区按下后拖动：事件一直送，哪怕移出客户区 */
+            if (u->mouse) u->mouse(id, x - (u->x + 2), y - (u->y + TITLEBAR_H + 1), btn);
+            if (!left) u->cdrag = 0;
+            return 1;
+        }
+    }
+    if (y < MENUBAR_H || popup_menu || dock_contains(x, y)) return 0;   /* 顶栏、菜单、Dock 在窗口之上 */
+    if (click) {
+        for (int id = 0; id < UW_MAX; id++) {
+            if (!uw[id].used || !uw[id].min) continue;
+            int cx, cy, cw, ch; uw_chip_rect(id, &cx, &cy, &cw, &ch);
+            if (x >= cx && x < cx + cw && y >= cy && y < cy + ch) {
+                uw[id].min = 0; uw_raise(id); g_terminal.redraw_needed = 1;
+                return 1;
+            }
+        }
+    }
+    for (int zi = uw_zn - 1; zi >= 0; zi--) {
+        int id = uw_z[zi];
+        uw_t *u = &uw[id];
+        if (u->min) continue;
+        if (x < u->x || x >= u->x + u->w || y < u->y || y >= u->y + u->h) continue;
+        if (click && zi != uw_zn - 1) { uw_raise(id); }    /* 点到下面的窗口：先提到最上面 */
+        int ccx = u->x + 2, ccy = u->y + TITLEBAR_H + 1, ccw = u->w - 4, cch = u->h - TITLEBAR_H - 3;
+        if (x >= ccx && x < ccx + ccw && y >= ccy && y < ccy + cch) {
+            if (click) u->cdrag = 1;
+            if (u->mouse && (click || zi == uw_zn - 1 || left)) u->mouse(id, x - ccx, y - ccy, btn);
+            return 1;
+        }
+        if (click) {
+            int b = chrome_button_at(x, y, u->x, u->y, u->w);
+            if (b == 1)      u->close_req = 1;
+            else if (b == 2) uw_toggle_max(id);
+            else if (b == 3) { u->min = 1; g_terminal.redraw_needed = 1; }
+            else if (y < u->y + TITLEBAR_H) {
+                if (u->max) {                              /* 拖最大化的窗口：先还原，放在光标下 */
+                    int rw = u->sw, rh = u->sh, rx = x - rw / 2;
+                    if (rx < DESK_X) rx = DESK_X;
+                    if (rx + rw > SCREEN_W) rx = SCREEN_W - rw;
+                    u->x = rx; u->y = y - TITLEBAR_H / 2;
+                    if (u->y < DESK_Y) u->y = DESK_Y;
+                    u->w = rw; u->h = rh; u->max = 0;
+                }
+                u->drag = 1; u->dox = x - u->x; u->doy = y - u->y;
+            }
+            g_terminal.redraw_needed = 1;
+        }
+        return 1;
+    }
+    return 0;
+}
+
+/* 滚轮：送给鼠标下面最上层的用户窗口。返回 1 = 有人要。 */
+int gui_uwin_wheel(int delta)
+{
+    for (int zi = uw_zn - 1; zi >= 0; zi--) {
+        int id = uw_z[zi];
+        uw_t *u = &uw[id];
+        if (u->min) continue;
+        int ccx = u->x + 2, ccy = u->y + TITLEBAR_H + 1, ccw = u->w - 4, cch = u->h - TITLEBAR_H - 3;
+        if (mouse_x >= ccx && mouse_x < ccx + ccw && mouse_y >= ccy && mouse_y < ccy + cch) {
+            if (u->wheel) u->wheel(id, mouse_x - ccx, mouse_y - ccy, delta < 0 ? 1 : -1);
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static void uw_draw_all(void)
+{
+    int top = gui_uwin_focus();
+    for (int zi = 0; zi < uw_zn; zi++) {
+        int id = uw_z[zi];
+        uw_t *u = &uw[id];
+        if (u->min) {
+            int cx, cy, cw, ch; uw_chip_rect(id, &cx, &cy, &cw, &ch);
+            int hot = (mouse_x >= cx && mouse_x < cx + cw && mouse_y >= cy && mouse_y < cy + ch);
+            gui_draw_shadow_r(cx, cy, cw, ch, 8);
+            gui_round_rect(cx, cy, cw, ch, 8, COL_PANEL_BORDER);
+            gui_round_rect(cx + 1, cy + 1, cw - 2, ch - 2, 7, hot ? COL_MENU_HILITE : COL_POPUP_BG);
+            gui_fill_disc(cx + 9, cy + ch / 2, 3, COL_BTN_MIN);
+            char buf[16]; int n = 0;
+            while (u->title[n] && n < 14) { buf[n] = u->title[n]; n++; }
+            buf[n] = 0;
+            vga_draw_string(cx + 18, cy + 4, buf, hot ? COL_MENU_HILITE_TEXT : COL_MENUTEXT);
+            continue;
+        }
+        gui_draw_chrome(u->x, u->y, u->w, u->h, u->title, id == top, u->max, 0);
+        if (u->draw) u->draw(id, u->x + 2, u->y + TITLEBAR_H + 1, u->w - 4, u->h - TITLEBAR_H - 3);
+    }
+}
+
+/* 分辨率 / Dock 位置变了：窗口别跑到桌面外面去 */
+static void uw_refit(void)
+{
+    for (int id = 0; id < UW_MAX; id++) {
+        uw_t *u = &uw[id];
+        if (!u->used) continue;
+        if (u->max) { u->x = DESK_X; u->y = DESK_Y; u->w = DESK_W; u->h = DESK_H; }
+        else gui_fit_rect(&u->x, &u->y, &u->w, &u->h);
+    }
+}
+
 static void gui_draw_frame(int mx, int my)
 {
     gui_draw_desktop();
@@ -1916,6 +2115,7 @@ static void gui_draw_frame(int mx, int my)
         if (wid >= 0 && wid < MAX_WINDOWS)
             gui_window_draw(wid);
     }
+    uw_draw_all();                         /* DAY78a: 用户窗口在内置窗口之上 */
 
     gui2_draw_overlay();
     gui_draw_menubar();
@@ -1939,8 +2139,11 @@ static void gui_poll_mouse(void)
 {
     int mx=mouse_x, my=mouse_y, ml=mouse_left_button, mr=mouse_right_button;
     if (mx!=prev_mx || my!=prev_my || ml!=prev_ml || mr!=prev_mr) {
-        gui_handle_mouse(mx, my, ml, mr);
+        /* DAY78a: 处理点击时可能启动程序，程序的窗口循环又会回到这里（嵌套）。所以先把“现在”记成上一次，再处理；
+         * 点击边沿（按下）用处理前的值 click_prev_left，这样同一次按下不会被嵌套的那次再处理一遍。 */
+        click_prev_left = prev_ml;
         prev_mx=mx; prev_my=my; prev_ml=ml; prev_mr=mr;
+        gui_handle_mouse(mx, my, ml, mr);
     }
 }
 
@@ -1985,11 +2188,7 @@ void gui_refresh(void)
 void gui_modal_pump(void)
 {
     gui_poll_mouse();
-    if (g_modal_wheel_hook && modal_on && !modal_min) {       /* DAY77d: 滚轮 */
-        int wh = mouse_consume_wheel();
-        if (wh != 0)
-            g_modal_wheel_hook(mouse_x - (modal_x + 2), mouse_y - (modal_y + TITLEBAR_H + 1), wh < 0 ? 1 : -1);
-    }
+    if (uw_zn) { int wh = mouse_consume_wheel(); if (wh != 0) gui_uwin_wheel(wh); }   /* DAY78a */
     gui2_tick();
     static uint32_t last_ms = 0;                 /* 模态（write 编辑器）循环同样限制在 ~60 帧/秒 */
     uint32_t now = clock_ms();
@@ -2006,6 +2205,12 @@ static void gui_menu_open_window(int wid);
  * main terminal buffer (visible when the Terminal window is open). */
 int gui_launch_program(const char *cmd)
 {
+    /* DAY78a: 已经有用户程序在跑（我们是在它的窗口循环里被调用的）-> 并行再开一个，不冻住它；
+     * 桌面空闲时（没有程序）照旧经 shell 运行，窗口循环里会驱动界面。 */
+    if (aspace_current() != (aspace_t *)0) {
+        if (proc_spawn(cmd) >= 0) return 0;
+        /* 没法并行（进程表满等）就退回到嵌套运行 */
+    }
     terminal_run_command(&g_terminal, cmd);
     g_terminal.redraw_needed = 1;
     return 0;
@@ -2173,10 +2378,11 @@ static void gui_menu_action(int act)
 void gui_handle_mouse(int x, int y, int left, int right)
 {
     (void)right;
-    int click = (left && !prev_ml);
+    int click = (left && !click_prev_left);
 
     /* ---- DAY43 PRE-4: the modal window (write editor) gets first pick ---- */
     if (modal_mouse(x, y, left, click)) return;
+    if (uw_mouse(x, y, left, click)) return;                 /* DAY78a: 用户窗口 */
 
     /* hover feedback: repaint when the dock hover target changes, or while a
      * menu is open (its rows highlight under the cursor) */

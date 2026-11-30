@@ -24,7 +24,7 @@ Ready-made images are attached to every [Release](https://github.com/StrawberryW
 | Programs | ELF32 `.sw` files, `fork` / `execve` / `wait`, `argc/argv`, environment variables and `PATH`, a small C library (`libluma`: stdio, printf, malloc, ...) |
 | Storage | IDE PIO + ATAPI, MBR partitions, FAT12/16/32, LMFS (own file system with directories, bitmap allocator, `fsck`), ISO 9660, VFS |
 | GUI | Bochs BGA (8 bpp) and VMware SVGA II (32 bpp) drivers, windows with z-order/drag/maximize, top bar, dock (left / bottom / right / hidden, in Settings), PS/2 keyboard and mouse |
-| User programs with windows | `explorer.sw` (file manager), `textpad.sw` (editor), `help.sw` / `version.sw` / `info.sw`; programs draw through `win_open/win_draw/win_event` |
+| User programs with windows | `explorer.sw` (file manager), `textpad.sw` (editor), `help.sw` / `version.sw` / `info.sw`; programs draw through `win_open/win_draw/win_event`; several can be open at once (drag, raise, minimise, maximise) |
 
 Details: [计划.md](计划.md) (the day-by-day plan and what each day delivered),
 [doc/live-cd.md](doc/live-cd.md), [doc/iso9660-eltorito.md](doc/iso9660-eltorito.md), [doc/lmfs.txt](doc/lmfs.txt).
@@ -51,7 +51,7 @@ tests/       tests/dayNN_test_*.py: QEMU-driven tests (monitor + screen/memory r
 
 ## Limits worth knowing
 
-* `kernel.bin` must stay below 256 KB (`MAX_LOAD` in `build.sh`) and the kernel `.bss` must end below `0x300000`
+* `kernel.bin` must stay below 512 KB (`MAX_LOAD` in `build.sh`; loaded into 0x10000-0x8FFFF) and the kernel `.bss` must end below `0x300000`
   (the GUI back buffer); the build and `tests/day77d_test_userwin.py` check this.
-* One user-program window at a time (windows are modal); no sound, networking, or SMP.
+* Up to 6 user-program windows at the same time (one per program, cooperative multitasking: a program that never calls `win_event`/`win_present`/`yield` freezes the others); user windows are drawn above the built-in Terminal/Settings windows; no sound, networking, or SMP.
 * The dock position is read from `LUMAOS.CFG` on the CD; changes made in Settings are not saved across reboots.

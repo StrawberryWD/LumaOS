@@ -9,6 +9,8 @@
 #include "../mm/aspace.h"
 #include "../syscall/fd.h"
 #include "../syscall/syscall.h"
+#include "../exec/elf_exec.h"
+#include "../shell/shell.h"
 
 typedef struct {
     uint32_t link, esp0, ss0, esp1, ss1, esp2, ss2, cr3, eip, eflags;
@@ -22,6 +24,7 @@ extern void proc_child_start(void);
 extern const isr_context_t *syscall_current_ctx(void);           /* syscall.c：这次系统调用的中断帧 */
 
 typedef struct {
+    char      spawn_cmd[160];             /* DAY78a：proc_spawn 的命令行，子进程第一次运行时 exec 它 */
     int       state;
     int       pid, ppid;
     int       exit_code, via;
@@ -180,7 +183,7 @@ static int make_status(const proc_t *p)
     return (p->exit_code & 0xFF) << 8;
 }
 
-int proc_wait(uint32_t ustatus)
+int proc_wait(uint32_t ustatus, uint32_t flags)
 {
     if (!g_n)
         return -LUMA_ECHILD;
@@ -201,6 +204,8 @@ int proc_wait(uint32_t ustatus)
         }
         if (!has_children(mypid))
             return -LUMA_ECHILD;
+        if (flags & PROC_WNOHANG)
+            return 0;                                 /* 有子进程但都还没结束 */
         int nx = pick_ready();
         if (nx < 0)
             return -LUMA_ECHILD;                      /* 子进程全在等别人：死锁，不让它挂死 */
@@ -252,4 +257,76 @@ void proc_on_exit(int code, int via)
     g_cur = g_cur;                                     /* switch_to 用 g_cur 记录“旧进程” */
     switch_to(nx);
     for (;;) ;                                         /* 僵尸永远不会被再次调度 */
+}
+
+
+/* ---- DAY78a: proc_spawn ------------------------------------------------------------------------------------------
+ * GUI 的启动器（Dock、菜单、桌面图标）在“已经有用户程序在跑”时要再开一个程序，而且不能把正在跑的那个冻住。做法和 fork+exec 一样，
+ * 只是由内核来做：克隆当前进程（只是为了有个 aspace_t 对象和 fd 表槽，马上就被 exec 换掉），子进程的第一站不是 proc_child_start
+ * 而是 spawn_boot()——它在子进程自己的内核栈上调用 elf_execve()，成功就直接进入新程序的 Ring 3（不返回）。
+ * 之后它和别的进程一样靠 yield（win_event 空闲时）协作切换。 */
+static void spawn_boot(void)
+{
+    proc_t *me = &g_proc[g_cur];
+    static char tok[160];
+    static const char *av[10];
+    static char full[160];
+    int argc = 0;
+    char *q = tok;
+    strncpy(tok, me->spawn_cmd, sizeof tok - 1); tok[sizeof tok - 1] = 0;
+    while (*q && argc < 9) {
+        while (*q == ' ') q++;
+        if (!*q) break;
+        av[argc++] = q;
+        while (*q && *q != ' ') q++;
+        if (*q) *q++ = 0;
+    }
+    int ok = 0;
+    if (argc > 0) {
+        static char prog[64];
+        size_t n = strlen(av[0]);
+        if (n < sizeof prog - 4) {
+            strcpy(prog, av[0]);
+            if (!(n >= 3 && prog[n - 3] == '.' && (prog[n - 2] == 's' || prog[n - 2] == 'S') && (prog[n - 1] == 'w' || prog[n - 1] == 'W')))
+                strcpy(prog + n, ".sw");
+            av[0] = prog;
+            if (shell_find_program(prog, full, sizeof full) == 0 || shell_resolve_path(prog, full, sizeof full) == 0)
+                ok = elf_execve(full, argc, av) == ELF_OK;      /* 成功不返回 */
+        }
+    }
+    (void)ok;
+    proc_on_exit(127, 0);                          /* 找不到 / 装不上：像 exec 失败的子进程一样退出（不返回） */
+    for (;;) ;
+}
+
+int proc_spawn(const char *cmdline)
+{
+    if (aspace_current() == (aspace_t *)0)
+        return -LUMA_ESRCH;
+    if (g_n == 0)
+        adopt_root();
+    int c = find_free();
+    if (c < 0)
+        return -LUMA_EAGAIN;
+    proc_t *p = &g_proc[c], *me = &g_proc[g_cur];
+    slot_init(p, g_next_pid, me->pid);
+    if (aspace_clone(me->as, &p->as_own) != 0) {
+        p->state = PS_FREE;
+        return -LUMA_ENOMEM;
+    }
+    fd_state_save(me->fds);
+    memcpy(p->fds, me->fds, LUMA_FD_STATE_MAX);
+    fd_state_strip_writers(p->fds);
+    strncpy(p->spawn_cmd, cmdline, sizeof p->spawn_cmd - 1);
+    p->spawn_cmd[sizeof p->spawn_cmd - 1] = 0;
+    uint32_t top = (uint32_t)(uintptr_t)(p->kstack + PROC_KSTACK);
+    uint32_t *sp = (uint32_t *)(uintptr_t)top;
+    *--sp = 0;                                                        /* spawn_boot 返回地址的占位（它不会返回） */
+    *--sp = (uint32_t)(uintptr_t)spawn_boot;                          /* proc_switch 的 ret 目标 */
+    *--sp = 0; *--sp = 0; *--sp = 0; *--sp = 0;                       /* ebp ebx esi edi */
+    p->ksp = (uint32_t)(uintptr_t)sp;
+    p->ktop = top;
+    p->state = PS_READY;
+    g_n++;
+    return g_next_pid++;
 }

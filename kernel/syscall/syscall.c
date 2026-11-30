@@ -239,8 +239,8 @@ static int32_t sys_execve(uint32_t upath, uint32_t uargv, uint32_t a3, uint32_t 
 
 static int32_t sys_fork(uint32_t a1, uint32_t a2, uint32_t a3, uint32_t a4, uint32_t a5, uint32_t a6)
 { (void)a1; (void)a2; (void)a3; (void)a4; (void)a5; (void)a6; return proc_fork(); }
-static int32_t sys_wait(uint32_t st, uint32_t a2, uint32_t a3, uint32_t a4, uint32_t a5, uint32_t a6)
-{ (void)a2; (void)a3; (void)a4; (void)a5; (void)a6; return proc_wait(st); }
+static int32_t sys_wait(uint32_t st, uint32_t flags, uint32_t a3, uint32_t a4, uint32_t a5, uint32_t a6)
+{ (void)a3; (void)a4; (void)a5; (void)a6; return proc_wait(st, flags); }   /* DAY78a: flags = WNOHANG */
 static int32_t sys_getpid(uint32_t a1, uint32_t a2, uint32_t a3, uint32_t a4, uint32_t a5, uint32_t a6)
 { (void)a1; (void)a2; (void)a3; (void)a4; (void)a5; (void)a6; return proc_getpid(); }
 static int32_t sys_yield(uint32_t a1, uint32_t a2, uint32_t a3, uint32_t a4, uint32_t a5, uint32_t a6)

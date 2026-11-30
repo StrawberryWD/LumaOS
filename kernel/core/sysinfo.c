@@ -53,7 +53,7 @@ static void gen_info(out_t *o)
     put(o, "    right / hidden, see Settings), z-ordered windows\n");
     put(o, "  * Terminal and shell, with PATH and variables\n");
     put(o, "  * Ring 3 programs (.sw ELF32), int 0x80 syscalls,\n");
-    put(o, "    fork / exec / wait, a window API for programs\n");
+    put(o, "    fork / exec / wait, a window API: several\n    program windows open at once\n");
     put(o, "  * LMFS, FAT12/16/32, ISO9660 + El Torito\n");
     put(o, "  * PS/2 keyboard and mouse, ACPI power control\n\n");
     put(o, "Where programs live\n");
