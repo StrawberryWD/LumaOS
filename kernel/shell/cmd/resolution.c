@@ -21,6 +21,7 @@ static void put_int(terminal_t *t, int v, unsigned char col)
     terminal_puts(t, o, col);
 }
 
+#ifndef LUMA_TEXT_MODE      /* DAY79: 文本构建不用（resolution 只在 GUI 构建里有效） */
 static int parse_mode(const char *s, int *w, int *h)
 {
     int a = 0, b = 0, i = 0;
@@ -34,9 +35,11 @@ static int parse_mode(const char *s, int *w, int *h)
     *w = a; *h = b;
     return 0;
 }
+#endif
 
 void cmd_resolution(terminal_t *t, int argc, char **argv)
 {
+    (void)argv;
     int cw = vga_gfx_width(), ch = vga_gfx_height();
     int n = vga_mode_count();
 

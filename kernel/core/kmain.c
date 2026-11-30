@@ -383,6 +383,7 @@ static const char banner[] =
  * large fixture buffers are static: this struct is a few dozen KB
  * (TERM_BUF_ROWS * TERM_BUF_COLS cells) and this project has no
  * kernel heap yet (Day 73). */
+#ifdef LUMA_TEXT_MODE   /* DAY79: 文本模式的 shell 外壳（从这里到 text_shell_run 结束）只在文本构建里编译，GUI 构建不带这些死代码 */
 static terminal_t g_text_shell;
 
 /* ---------------------------------------------------------------------
@@ -943,6 +944,7 @@ static void text_shell_run(void)
         text_shell_flush_new_lines();
     }
 }
+#endif
 /* NOTE: g_text_shell is cleared at the TOP of each loop iteration
  * (right before text_shell_prompt()), not here at the bottom — this
  * matters for `clear`: cmd_clear.c's own body is `terminal_clear(t)`,

@@ -380,7 +380,7 @@ else
     IMG="${IMG:-lumaos-5.0.img}"
 fi
 
-CFLAGS="-m32 -ffreestanding -fno-stack-protector -fno-pic -fno-pie -O2 -fno-reorder-blocks-and-partition \
+CFLAGS="-m32 -ffreestanding -fno-stack-protector -fno-pic -fno-pie -O2 -Wall -Wextra -fno-reorder-blocks-and-partition \
   -fno-exceptions -fno-asynchronous-unwind-tables $EXTRA_DEFS \
   -Ikernel/arch -Ikernel/core -Ikernel/drivers -Ikernel/drivers/block \
   -Ikernel/gui -Ikernel/shell -Ikernel/lib -Ikernel/fs/fat -Ikernel/fs/vfs \

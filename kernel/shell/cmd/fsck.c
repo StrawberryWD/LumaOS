@@ -24,12 +24,6 @@
 #include "../shell.h"
 #include "cmdfmt.h"
 
-static int lmfs_report_bad(const lmfs_fsck_report_t *r)
-{
-    return (int)(r->leaked_blocks | r->missing_blocks | r->dup_blocks | r->bad_ptrs |
-                 r->orphan_inodes | r->bad_inodes | r->free_mismatch);
-}
-
 static void print_lmfs_report(terminal_t *t, const lmfs_fsck_report_t *r)
 {
     tprintf(t, TERM_COL_DEFAULT, "  inodes in use %u (%u files, %u dirs); blocks in bitmap %u, referenced %u\n",

@@ -44,9 +44,7 @@ static inline void io_wait() {
 
 /* Initialize PIC in cascade mode */
 void pic_init() {
-    /* Save current interrupt masks */
-    uint8_t pic1_mask = inb(PIC1_DATA);
-    uint8_t pic2_mask = inb(PIC2_DATA);
+    /* (旧版在这里读出并保存原来的中断屏蔽字，但从来没用过：重新初始化后由 pic_unmask_irq 逐个打开) */
 
     /* ICW1: Start initialization in cascade mode */
     outb(PIC1_CMD, ICW1_INIT | ICW1_ICW4);

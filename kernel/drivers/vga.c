@@ -15,28 +15,6 @@
 
 static volatile uint16_t *vga_text = (volatile uint16_t *)VGA_TEXT_ADDR;
 
-/* VGA palette - standard 16 colors */
-static const struct {
-    uint8_t r, g, b;
-} vga_palette[16] = {
-    {0, 0, 0},         /* 0: Black */
-    {0, 0, 42},        /* 1: Blue */
-    {0, 42, 0},        /* 2: Green */
-    {0, 42, 42},       /* 3: Cyan */
-    {42, 0, 0},        /* 4: Red */
-    {42, 0, 42},       /* 5: Magenta */
-    {42, 21, 0},       /* 6: Brown */
-    {42, 42, 42},      /* 7: Light Gray */
-    {21, 21, 21},      /* 8: Dark Gray */
-    {21, 21, 63},      /* 9: Light Blue */
-    {21, 63, 21},      /* 10: Light Green */
-    {21, 63, 63},      /* 11: Light Cyan */
-    {63, 21, 21},      /* 12: Light Red */
-    {63, 21, 63},      /* 13: Light Magenta */
-    {63, 63, 21},      /* 14: Yellow */
-    {63, 63, 63}       /* 15: White */
-};
-
 /* Initialize VGA text mode */
 void vga_init() {
     /* Clear screen */
@@ -191,6 +169,7 @@ void vga_set_cursor_visible(int visible) {
     
     outb(0x3D4, 0x0B);
     end = inb(0x3D5);
+    (void)end;
     
     if (visible) {
         start &= ~0x20;  /* Clear disable bit */

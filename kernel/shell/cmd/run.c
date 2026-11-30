@@ -112,6 +112,7 @@ static void err_line(terminal_t *t, const char *path, const char *reason)
 
 void cmd_run(terminal_t *t, int argc, char **argv)
 {
+    (void)argv;                                  /* 参数从 shell_cmdline_args() 取（保留原始空格） */
     if (argc < 2) {
         terminal_puts(t, "usage: run <program.sw> [args...]  (e.g. run hello.sw luma)\n",
                       TERM_COL_ERROR);

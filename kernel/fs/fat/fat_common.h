@@ -789,7 +789,7 @@ int fat_update_entry_fixed_root(block_device_t *dev, uint32_t mount_lba,
  *   — it only ever touches the directory-entry byte. That's because
  *   this file (fat_common.c) is deliberately variant-agnostic (its own
  *   DAY15 header note: "no #include of fat12.h/fat16.h") and freeing a
- *   chain needs a *_next_cluster()/*_set_cluster_value() pair, which
+ *   chain needs a *_next_cluster() / *_set_cluster_value() pair, which
  *   only exist per-variant. fat_delete_file() (kernel/fs/fat/fat_vfs.c,
  *   fat_vfs.h) is the caller that does both steps in the right order:
  *   walk and free the chain FIRST (while the directory entry still

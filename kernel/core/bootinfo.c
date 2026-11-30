@@ -5,7 +5,10 @@ boot_info_t g_boot;
 
 void boot_info_init(void)
 {
-    const volatile uint8_t *p = (const volatile uint8_t *)0x600;
+    /* 启动器在物理 0x600 留下的 boot_info 块。地址经过一个空汇编“洗”一下，免得 GCC 把常量地址当成越界的数组下标 */
+    uintptr_t addr = 0x600;
+    __asm__ volatile ("" : "+r"(addr));
+    const volatile uint8_t *p = (const volatile uint8_t *)addr;
     uint32_t magic = (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
     g_boot.valid = (magic == 0x3149424Cu);                    /* "LBI1" */
     if (!g_boot.valid) { g_boot.media = BOOT_MEDIA_HD; return; }

@@ -569,11 +569,6 @@ static void gui_draw_shadow_r(int x, int y, int w, int h, int r)
         }
     }
 }
-static void gui_draw_shadow(int x, int y, int w, int h, int strength)
-{
-    (void)strength;
-    gui_draw_shadow_r(x, y, w, h, 6);
-}
 
 /* text with a 1px drop shadow (labels on the desktop) */
 static void gui_draw_text_shadow(int x, int y, char *s, unsigned char fg, unsigned char sh)

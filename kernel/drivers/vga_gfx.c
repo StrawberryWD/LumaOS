@@ -472,7 +472,7 @@ void vga_init_graphics(void)
     if (vmsvga_detect() == 0) {
         vmsvga_info_t si;
         int rc = vmsvga_init(VGA_WIDTH, VGA_HEIGHT, &si);
-        if (rc == 0 && si.width == VGA_WIDTH && si.height == VGA_HEIGHT) {
+        if (rc == 0 && si.width == (uint32_t)VGA_WIDTH && si.height == (uint32_t)VGA_HEIGHT) {
             g_svga     = 1;
             svga_fb    = si.fb;
             svga_pitch = si.pitch;
@@ -651,7 +651,7 @@ void vga_clear_screen(unsigned char color)
 /* ===== vga_put_pixel ===== */
 void vga_put_pixel(int x, int y, unsigned char color)
 {
-    if ((unsigned)x >= VGA_WIDTH || (unsigned)y >= VGA_HEIGHT) return;
+    if ((unsigned)x >= (unsigned)VGA_WIDTH || (unsigned)y >= (unsigned)VGA_HEIGHT) return;
     back_buffer[y * VGA_STRIDE + x] = color;
 }
 
@@ -673,7 +673,7 @@ void vga_blit8(int x, int y, int w, int h, const unsigned char *src, int stride)
 /* ===== vga_get_pixel ===== */
 unsigned char vga_get_pixel(int x, int y)
 {
-    if ((unsigned)x >= VGA_WIDTH || (unsigned)y >= VGA_HEIGHT) return 0;
+    if ((unsigned)x >= (unsigned)VGA_WIDTH || (unsigned)y >= (unsigned)VGA_HEIGHT) return 0;
     return back_buffer[y * VGA_STRIDE + x];
 }
 
@@ -698,7 +698,7 @@ void vga_draw_rect(int x, int y, int w, int h, unsigned char color)
 /* ===== vga_draw_hline ===== */
 void vga_draw_hline(int x, int y, int len, unsigned char color)
 {
-    if ((unsigned)y >= VGA_HEIGHT) return;
+    if ((unsigned)y >= (unsigned)VGA_HEIGHT) return;
     if (x < 0) { len += x; x = 0; }
     if (x + len > VGA_WIDTH) len = VGA_WIDTH - x;
     if (len <= 0) return;
@@ -709,7 +709,7 @@ void vga_draw_hline(int x, int y, int len, unsigned char color)
 /* ===== vga_draw_vline ===== */
 void vga_draw_vline(int x, int y, int len, unsigned char color)
 {
-    if ((unsigned)x >= VGA_WIDTH) return;
+    if ((unsigned)x >= (unsigned)VGA_WIDTH) return;
     if (y < 0) { len += y; y = 0; }
     if (y + len > VGA_HEIGHT) len = VGA_HEIGHT - y;
     if (len <= 0) return;
