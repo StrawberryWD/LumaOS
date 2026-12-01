@@ -3177,6 +3177,8 @@ void kmain(void)
         }
     }
 
+#ifdef LUMA_SELFTEST   /* DAY83: Day 36~42 的开机自测会改写 IDE3（36/37 分配 3 个块 + 3 个 inode 且故意不释放 → 每次开机泄漏；38~42 写 kday*.txt/bigfile.txt/kday42/）。
+                        * 产品构建（GUI）不带这些，磁盘保持一致；文本调试构建（LUMAOS_TEXT=1）或 LUMAOS_SELFTEST=1 才编译进来。lmfscheck.py（Day 83）发现了这个泄漏。 */
     /* ------------------------------------------------------------------
      * DAY36 (第二月 · 第6周 · Day 36 of the 5.0 filesystem roadmap):
      *   "实现数据块 bitmap 分配器。" 验收："连续分配多个块，bitmap 正确变化。"
@@ -3416,8 +3418,6 @@ void kmain(void)
         }
     }
 
-#ifdef LUMA_SELFTEST   /* DAY80: Day 38~42 的开机自测会往 IDE3 的根目录里写 kday38.txt / kday39.txt / bigfile.txt / kday41.txt / kday42/ ……
-                        * 产品构建（GUI）不带这些，磁盘保持干净；文本调试构建（LUMAOS_TEXT=1）或 LUMAOS_SELFTEST=1 才编译进来。 */
     /* ------------------------------------------------------------------
      * DAY38 (第二月 · 第6周 · Day 38 of the 5.0 filesystem roadmap):
      *   "实现 create() 与目录项。" 验收："create test.txt 成功。"
