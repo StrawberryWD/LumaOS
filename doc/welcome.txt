@@ -5,8 +5,15 @@ is an LMFS image that was copied from the CD into RAM, so you can create,
 write and delete files on it freely - everything is gone when you reboot.
 The CD itself (CD0, read only) holds the system resources.
 
-Try:   mounts            which volumes are mounted
-       cdinfo            boot medium and CD-ROM drives
-       ls                list this volume
-       read welcome.txt  show this text
-       run hello.sw      run an example program
+Layout of the system volume:
+       System/Sys      ls cat cp rename rm mkdir rmdir create echo head wc
+       System/SysApp   explorer textpad help version info (the GUI programs)
+       Public/App      example programs (hello, args, winhello ...)
+       Public/Doc      this text
+
+Try:   mounts                       which volumes are mounted
+       cdinfo                       boot medium and CD-ROM drives
+       ls RAM0                      list the system volume
+       cat RAM0/Public/Doc/welcome.txt
+       hello                        run an example program (found through PATH)
+       help                         all commands

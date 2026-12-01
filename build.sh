@@ -371,8 +371,11 @@ KERNEL_BSS="0x00100000"
 
 # DAY43: GUI (default) vs. text-mode debug build — see header comment.
 EXTRA_DEFS=""
+# DAY80: LUMA_SELFTEST = Day 38~42 的 LMFS 开机自测（会在 IDE3 根目录留下 kday*/bigfile.txt）。文本调试构建默认带，
+#        GUI 产品构建默认不带；LUMAOS_SELFTEST=1 强制带上（旧的 day38~42 测试用）。
+if [ "${LUMAOS_TEXT:-0}" = "1" ] || [ "${LUMAOS_SELFTEST:-0}" = "1" ]; then EXTRA_DEFS="-DLUMA_SELFTEST"; fi
 if [ "${LUMAOS_TEXT:-0}" = "1" ]; then
-    EXTRA_DEFS="-DLUMA_TEXT_MODE"
+    EXTRA_DEFS="$EXTRA_DEFS -DLUMA_TEXT_MODE"
     BUILD="${BUILD:-build-text}"
     IMG="${IMG:-lumaos-5.0-text.img}"
 else
@@ -1303,8 +1306,10 @@ echo "[img]  $IMG ($(stat -c%s "$IMG" 2>/dev/null || stat -f%z "$IMG") bytes)"
 # DAY62: the SYSTEM RESOURCE IMAGE. A real LMFS volume (tools/mkfs.lmfs, 2880 sectors) that the live CD copies
 # into RAM at boot and mounts as RAM0: a welcome text and the example programs.
 SYSLMFS="$BUILD/sys-lmfs.img"
-SYS_ADD=(--add "doc/welcome.txt:welcome.txt" --add "doc/fixture.txt:fixture.txt" --add "doc/empty.txt:empty.txt")   # DAY74
-for f in hello.sw args.sw data.sw err.sw; do
+# DAY80: 产品卷（光盘里的 RAM0）只放产品：System/Sys、System/SysApp、Public/App 下的程序，加 Public/Doc/welcome.txt。
+#        测试夹具（fixture.txt / empty.txt / data.sw / err.sw …）只在开发用的硬盘卷 IDE3 里，不再进光盘的系统卷。布局见 doc/fs-layout.md。
+SYS_ADD=(--add "doc/welcome.txt:Public/Doc/welcome.txt")
+for f in hello.sw args.sw; do
     [ -f "tests/$f" ] && SYS_ADD+=(--add "$(prog_spec "tests/$f")")
 done
 # DAY71: 用户态库的程序（putc.sw ...）也放进光盘里的系统 LMFS（tools/build_user.sh 在 gen_lmfs_fixture 里已编译）

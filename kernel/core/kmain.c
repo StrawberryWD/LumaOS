@@ -964,6 +964,7 @@ static void text_shell_run(void)
  * (same idempotent-setup trick DAY38~41 use for their files), and the
  * Day 42 section below must give the same answer on boot 1 and boot 2.
  * Returns 1 on success, 0 on failure. */
+#ifdef LUMA_SELFTEST
 static int day42_mkdir_idem(lmfs_fs_t *fs, uint32_t parent, const char *name,
                             uint32_t *out)
 {
@@ -980,6 +981,7 @@ static int day42_mkdir_idem(lmfs_fs_t *fs, uint32_t parent, const char *name,
         return 0;
     return 1;
 }
+#endif
 
 void kmain(void)
 {
@@ -3414,6 +3416,8 @@ void kmain(void)
         }
     }
 
+#ifdef LUMA_SELFTEST   /* DAY80: Day 38~42 的开机自测会往 IDE3 的根目录里写 kday38.txt / kday39.txt / bigfile.txt / kday41.txt / kday42/ ……
+                        * 产品构建（GUI）不带这些，磁盘保持干净；文本调试构建（LUMAOS_TEXT=1）或 LUMAOS_SELFTEST=1 才编译进来。 */
     /* ------------------------------------------------------------------
      * DAY38 (第二月 · 第6周 · Day 38 of the 5.0 filesystem roadmap):
      *   "实现 create() 与目录项。" 验收："create test.txt 成功。"
@@ -4236,6 +4240,8 @@ void kmain(void)
 #undef CHK42
         }
     }
+
+#endif   /* LUMA_SELFTEST */
 
     /* ------------------------------------------------------------------
      * !! DAY2 临时改动 (禁用位置 2/2) — 月末 (Day 29) 前必须保持注释 !!

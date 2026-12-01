@@ -47,6 +47,7 @@ user/        user space: include/luma.h (the ABI), lib/ (libluma), programs/ (*.
 tools/       build_user.sh, mkfs.lmfs, mkiso.py, mkfont.py, isoinfo.py
 resources/   LUMAOS.CFG (resolution, theme, dock position, ...)
 tests/       tests/dayNN_test_*.py: QEMU-driven tests (monitor + screen/memory reads)
+doc/         fs-layout.md (the System/ and Public/ tree on RAM0 and IDE3), welcome.txt
 ```
 
 ## Limits worth knowing

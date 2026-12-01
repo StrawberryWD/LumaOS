@@ -79,8 +79,8 @@ for vga in ("std", "vmware"):
         row = lambda i: (gx + 2 + 60, gy + 19 + 40 + 12 * i + 5)
         # find the first *.txt row by trying rows until textpad opens
         opened = False
-        for _ in range(4):                                                      # row 4 = empty.txt (rows 0-2 are directories, 3 = bigfile.txt)
-            dclick(g, *row(4))
+        for _ in range(4):                                                      # row 2 = first file (rows 0-1 are the directories Public/ System/)
+            dclick(g, *row(2))
             if wait_count(g, 2, 5): opened = True; break
         check(t + "double-click opened a program window next to Explorer (2 windows)", opened)
         if opened:
