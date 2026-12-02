@@ -83,8 +83,8 @@ try:
     scr = m.wait_for("Type 'help'", timeout=150)
     check("GUI booted", "Type 'help'" in scr, scr)
     time.sleep(2)
-    m.line("elfrun -v IDE3/hello.sw", 3.5)
-    tail = m.gui_screen().split("elfrun -v IDE3/hello.sw")[-1]
+    m.line("elfrun -v IDE3/Public/App/hello.sw", 3.5)
+    tail = m.gui_screen().split("elfrun -v IDE3/Public/App/hello.sw")[-1]
     check("hello.sw: output, exit 0, stack report (Day 52: leaves via sys_exit)",
           "Hello from hello.sw!" in tail and "exited with code 0" in tail and
           re.search(r"stack used \d+ of 65536 bytes \(top 0x0a000000\), left via (ret|sys_exit)", tail) is not None, tail)
@@ -96,8 +96,8 @@ try:
     m.line("elfrun -v IDE3/ovf.sw", 4.5)
     tail = m.gui_screen().split("elfrun -v IDE3/ovf.sw")[-1]
     check("ovf.sw: exit 0 line, then the stack-overflow error", "exited with code 0" in tail and "user stack overflow" in tail, tail)
-    m.line("elfrun IDE3/hello.sw", 3.0)
-    tail = m.gui_screen().split("elfrun IDE3/hello.sw")[-1]
+    m.line("elfrun IDE3/Public/App/hello.sw", 3.0)
+    tail = m.gui_screen().split("elfrun IDE3/Public/App/hello.sw")[-1]
     check("hello.sw again after the overflow", "Hello from hello.sw!" in tail and "overflow" not in tail, tail)
     m.line("ls", 1.5)
     check("terminal still alive: back at the shell, ls works", "hello.sw" in m.gui_screen().split("ls")[-1])

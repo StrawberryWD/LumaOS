@@ -31,7 +31,7 @@ def errcases(m, tag, screen_fn=None):
     s = run(m, "errno NOENT"); check("%s: errno NOENT (E optional)" % tag, "No such file or directory" in s, s)
     s = run(m, "errno EBOGUS"); check("%s: unknown name" % tag, "unknown error name" in s, s)
     s = run(m, "errno 9999"); check("%s: undefined number" % tag, "not defined" in s and "Unknown error" in s, s)
-    s = run(m, "run err.sw", 2.5)
+    s = run(m, "run Public/App/err.sw", 2.5)
     check("%s: err.sw all checks OK" % tag, "err.sw: all checks OK" in s, s[-1200:])
     check("%s: EBADF text" % tag, "= -9  (Bad file descriptor)" in s, s[-1200:])
     check("%s: EFAULT text" % tag, "= -14  (Bad address)" in s, s[-1200:])
@@ -47,7 +47,7 @@ try:
     errcases(m, "CD/RAM0")
     s = run(m, "sysstat", 1.5)
     check("sysstat still works (syscall table intact)", "int 0x80" in s or "syscall" in s.lower(), s[-300:])
-    s = run(m, "run args.sw x y", 1.5); check("args.sw regression", "argv[2]=<y>" in s, s[-300:])
+    s = run(m, "run Public/App/args.sw x y", 1.5); check("args.sw regression", "argv[2]=<y>" in s, s[-300:])
     s = run(m, "df NOPE"); check("df NOPE -> ENOENT text", "No such file or directory" in s, s)
     m.line("clear", 0.4); m.line("fstress 20", 0.5)
     t0 = time.time()
@@ -59,7 +59,7 @@ finally:
 m = Machine(fresh("lumaos-5.0-text.img", "d70b"), "d70b", gui=False)
 try:
     m.wait_for("Text-mode shell ready", timeout=90)
-    s = run(m, "run IDE3/err.sw", 2.5)
+    s = run(m, "run IDE3/Public/App/err.sw", 2.5)
     check("HD/IDE3: err.sw runs", "err.sw: all checks OK" in s, s[-800:])
 finally:
     m.close()
@@ -68,7 +68,7 @@ for vga in ("std", "vmware"):
     g = Machine(None, "d70g" + vga, gui=True, elf="build/kernel.elf", vga=vga, cdrom="lumaos-5.0.iso", hd=False)
     try:
         g.wait_for("Type 'help'", timeout=120); time.sleep(2)
-        g.line("run err.sw", 3.0)
+        g.line("run Public/App/err.sw", 3.0)
         s = g.gui_screen()
         check("[%s] GUI: err.sw runs in Ring 3" % vga, "err.sw: all checks OK" in s, s[-500:])
         g.line("errno enoent", 1.5)

@@ -3,7 +3,7 @@ tests/day44_test_elf_gui.py - Day 44 smoke test on the GUI build.
 
     ./build.sh && python3 tests/day44_test_elf_gui.py [outdir]
 
-Boots the GUI image (default VGA), types `elfload IDE3/hello.sw` and
+Boots the GUI image (default VGA), types `elfload IDE3/Public/App/hello.sw` and
 `elfload IDE0/HELLO.SW` in the GUI terminal and checks g_terminal (the
 scrollback the window paints) shows Magic OK / Entry / the LOAD row / the OK
 verdict; one bad input shows the FAIL line; a screenshot goes to outdir
@@ -30,12 +30,12 @@ try:
     check("GUI booted", "Type 'help'" in scr, scr)
     time.sleep(2)
 
-    m.line("elfload IDE3/hello.sw", 2.5)
+    m.line("elfload IDE3/Public/App/hello.sw", 2.5)
     scr = m.gui_screen()
-    tail = scr.split("elfload IDE3/hello.sw")[-1]
+    tail = scr.split("elfload IDE3/Public/App/hello.sw")[-1]
     _F = elf_facts(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "tests/hello.sw"))
     _fs, _ms = _F.load[0]["filesz"], _F.load[0]["memsz"]
-    check("LMFS: size line", "IDE3/hello.sw: %d bytes" % _F.size in tail, scr)
+    check("LMFS: size line", "IDE3/Public/App/hello.sw: %d bytes" % _F.size in tail, scr)
     check("LMFS: Magic OK", "Magic:   OK" in tail, scr)
     check("LMFS: Entry == e_entry of the file", "Entry:   0x%08x" % _F.entry in tail, scr)
     check("LMFS: LOAD row", "LOAD       0x00000000 0x08048000 0x%08x 0x%08x R E 0x1000" % (_fs, _ms) in tail, scr)

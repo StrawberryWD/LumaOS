@@ -48,14 +48,14 @@ def run_prog(m, cmd, screen):
 m = Machine(None, "d72a", gui=False, cdrom="lumaos-5-text.iso" if False else "lumaos-5.0-text.iso", hd=False)
 try:
     m.wait_for("Text-mode shell ready", timeout=90)
-    verify("CD/RAM0", run_prog(m, "run printf.sw a b", m.text_screen))
+    verify("CD/RAM0", run_prog(m, "run Public/App/printf.sw a b", m.text_screen))
 finally:
     m.close()
 
 m = Machine(fresh("lumaos-5.0-text.img", "d72b"), "d72b", gui=False)
 try:
     m.wait_for("Text-mode shell ready", timeout=90)
-    verify("HD/IDE3", run_prog(m, "run IDE3/printf.sw a b", m.text_screen))
+    verify("HD/IDE3", run_prog(m, "run IDE3/Public/App/printf.sw a b", m.text_screen))
 finally:
     m.close()
 
@@ -63,7 +63,7 @@ for vga in ("std", "vmware"):
     g = Machine(None, "d72g" + vga, gui=True, elf="build/kernel.elf", vga=vga, cdrom="lumaos-5.0.iso", hd=False)
     try:
         g.wait_for("Type 'help'", timeout=120); time.sleep(2)
-        g.line("run printf.sw a b", 5.0)
+        g.line("run Public/App/printf.sw a b", 5.0)
         s = g.gui_screen()
         check("[%s] GUI: printf.sw all checks OK" % vga, "printf.sw: all checks OK" in s and "args(2): <a> <b>" in s, s[-600:])
     finally:

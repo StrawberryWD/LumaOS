@@ -26,7 +26,7 @@ import sys
 sys.path.insert(0, "tests")
 from lmfs_test_helpers import wait_for_marker
 
-IMG = "lumaos-5.0.img"
+IMG = "lumaos-5.0-text.img"
 
 screen = wait_for_marker(
     IMG, "day40",

@@ -130,6 +130,11 @@ void cmd_fstress(terminal_t *t, int argc, char **argv)
         return;
     }
 
+    {   /* DAY83: 空闲计数先对账位图——别的挂载（开机自测）改过卷时，缓存的计数是旧的，会让“基线”失真 */
+        filesystem_t *f0; const char *s0; vfs_statfs_t st0;
+        if (vfs_ops_statfs(dir, &st0) == 0 && st0.fstype && strcmp(st0.fstype, "lmfs") == 0 && vfs_ops_split(dir, &f0, &s0) == 0)
+            (void)lmfs_count_free((lmfs_fs_t *)f0->fs_private);
+    }
     vfs_statfs_t before;
     int r = vfs_ops_statfs(dir, &before);
     if (r < 0) { tprintf(t, TERM_COL_ERROR, "fstress: %s: %s\n", dir, luma_strerror(r)); return; }

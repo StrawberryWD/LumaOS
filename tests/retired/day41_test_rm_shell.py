@@ -26,7 +26,7 @@ import sys
 sys.path.insert(0, os.path.dirname(__file__))
 from day24_test_create import run_commands_get_screen  # noqa: E402
 
-IMG = "lumaos-5.0.img"
+IMG = "lumaos-5.0-text.img"
 _BASE_IMG_SNAPSHOT = IMG + ".day41_test_base"
 
 

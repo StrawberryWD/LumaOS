@@ -27,7 +27,8 @@ Ready-made images are attached to every [Release](https://github.com/StrawberryW
 | User programs with windows | `explorer.sw` (file manager), `textpad.sw` (editor), `help.sw` / `version.sw` / `info.sw`; programs draw through `win_open/win_draw/win_event`; several can be open at once (drag, raise, minimise, maximise) |
 
 Details: [计划.md](计划.md) (the day-by-day plan and what each day delivered),
-[doc/live-cd.md](doc/live-cd.md), [doc/iso9660-eltorito.md](doc/iso9660-eltorito.md), [doc/lmfs.txt](doc/lmfs.txt).
+[doc/release-notes-5.0.md](doc/release-notes-5.0.md), [doc/demo.md](doc/demo.md), [doc/fs-layout.md](doc/fs-layout.md), [doc/lmfs-spec.md](doc/lmfs-spec.md),
+[doc/live-cd.md](doc/live-cd.md), [doc/iso9660-eltorito.md](doc/iso9660-eltorito.md), [doc/lmfs.txt](doc/lmfs.txt) (LMFS design diary).
 
 ## Using it
 
@@ -46,7 +47,7 @@ kernel/      arch (GDT/IDT/ISR), core (kmain, clock, config, sysinfo), mm (pmm, 
 user/        user space: include/luma.h (the ABI), lib/ (libluma), programs/ (*.c -> *.sw)
 tools/       build_user.sh, mkfs.lmfs, mkiso.py, mkfont.py, isoinfo.py
 resources/   LUMAOS.CFG (resolution, theme, dock position, ...)
-tests/       tests/dayNN_test_*.py: QEMU-driven tests (monitor + screen/memory reads)
+tests/       tests/dayNN_test_*.py: QEMU-driven tests; run_all.py = weekly full regression; retired/ = see doc/tests-retired.md
 doc/         fs-layout.md (the System/ and Public/ tree on RAM0 and IDE3), welcome.txt
 ```
 

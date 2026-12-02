@@ -3275,6 +3275,9 @@ void kmain(void)
                     }
                 }
             }
+            /* DAY83: 自测分配的资源用完就还，不再每次开机泄漏（lmfscheck.py 查出） */
+            for (int i = 0; i < 3; i++)
+                if (allocated[i]) (void)lmfs_free_block(&lfs36, allocated[i]);
         }
     }
 
@@ -3415,6 +3418,9 @@ void kmain(void)
                     }
                 }
             }
+            /* DAY83: 自测分配的资源用完就还，不再每次开机泄漏（lmfscheck.py 查出） */
+            for (int i = 0; i < 3; i++)
+                if (allocated[i]) (void)lmfs_free_inode(&lfs37, allocated[i]);
         }
     }
 

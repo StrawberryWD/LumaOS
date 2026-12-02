@@ -48,23 +48,23 @@ m = Machine(None, "d73a", gui=False, cdrom="lumaos-5.0-text.iso", hd=False)
 try:
     m.wait_for("Text-mode shell ready", timeout=90)
     f0 = pool(m)
-    verify("CD/RAM0", run_prog(m, "run malloc.sw"))
+    verify("CD/RAM0", run_prog(m, "run Public/App/malloc.sw"))
     f1 = pool(m)
     check("frame pool unchanged after the heap hog (%s -> %s)" % (f0, f1), f0 is not None and f0 == f1)
-    s = run_prog(m, "run malloc.sw crash"); q = squash(s)
+    s = run_prog(m, "run Public/App/malloc.sw crash"); q = squash(s)
     check("double free -> 'free(): invalid pointer' + exit code 134", "free():invalidpointer" in q and "exitedwithcode134" in q, s[-500:])
-    s = run_prog(m, "run malloc.sw w"); q = squash(s)
+    s = run_prog(m, "run Public/App/malloc.sw w"); q = squash(s)
     check("write past the break -> page fault kills the program", "killed" in q and "pagefault" in q and "notmapped" in q, s[-500:])
     f2 = pool(m)
     check("frame pool unchanged after crash and fault (%s -> %s)" % (f0, f2), f0 == f2)
-    verify("CD/RAM0 again", run_prog(m, "run malloc.sw"))
+    verify("CD/RAM0 again", run_prog(m, "run Public/App/malloc.sw"))
 finally:
     m.close()
 
 m = Machine(fresh("lumaos-5.0-text.img", "d73b"), "d73b", gui=False)
 try:
     m.wait_for("Text-mode shell ready", timeout=90)
-    verify("HD/IDE3", run_prog(m, "run IDE3/malloc.sw"))
+    verify("HD/IDE3", run_prog(m, "run IDE3/Public/App/malloc.sw"))
 finally:
     m.close()
 
@@ -72,7 +72,7 @@ for vga in ("std", "vmware"):
     g = Machine(None, "d73g" + vga, gui=True, elf="build/kernel.elf", vga=vga, cdrom="lumaos-5.0.iso", hd=False)
     try:
         g.wait_for("Type 'help'", timeout=120); time.sleep(2)
-        g.line("run malloc.sw", 12.0)
+        g.line("run Public/App/malloc.sw", 12.0)
         s = g.gui_screen()
         check("[%s] GUI: malloc.sw all checks OK" % vga, "malloc.sw: all checks OK" in s, s[-600:])
     finally:

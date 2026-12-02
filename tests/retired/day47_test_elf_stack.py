@@ -276,7 +276,7 @@ try:
     scr = run(m, "elfrun IDE3/exitdeep.sw")
     check("C5 without -v the output is exactly the Day 46 shape (no stack line)",
           stack_line(scr) is None and "exited with code 9" in scr, scr)
-    scr = run(m, "elfrun -v IDE3/hello.sw")
+    scr = run(m, "elfrun -v IDE3/Public/App/hello.sw")
     sl = stack_line(scr)
     check("C6 hello.sw -v: 'Hello from hello.sw!', exit 0, via sys_exit (Day 52: hello.sw exits through int 0x80), small stack use",
           "Hello from hello.sw!" in scr and "exited with code 0" in scr and sl is not None and sl[3] == "sys_exit" and 20 <= sl[0] <= 1024, scr)   # Day 51: hello.sw prints via `int 0x80`, so the interrupt frame + dispatcher run on this stack too (~424 B); still "small" next to 64 KB
@@ -294,7 +294,7 @@ try:
     check("E1 ls works after all those runs", "hello.sw" in scr and "esp.sw" in scr, scr)
     scr = run(m, "echo alive-47", 1.0)
     check("E2 keyboard + echo work", "alive-47" in scr, scr)
-    scr = run(m, "elfrun IDE3/hello.sw", 2.5)
+    scr = run(m, "elfrun IDE3/Public/App/hello.sw", 2.5)
     check("E3 hello.sw runs again after an overflow (stack is re-prepared each run)",
           "Hello from hello.sw!" in scr and "exited with code 0" in scr and "overflow" not in scr, scr)
     scr = run(m, "elfrun -v IDE0/EXITDEEP.SW", 3.5)
@@ -334,9 +334,9 @@ m150 = Machine(IMG, "d47m150", gui=False, extra=["-m", "150"])
 try:
     scr, seen = boot(m150)
     check("G0 boots with 150 MB (program area 0x08048000 is RAM, stack area 0x09FF0000 is not)", "/ >" in scr, scr)
-    scr = run(m150, "elfmap IDE3/hello.sw", 3.0)
+    scr = run(m150, "elfmap IDE3/Public/App/hello.sw", 3.0)
     check("G1 the program segments load fine at 128 MB (elfmap OK)", "elfmap: OK" in scr, scr)
-    scr = run(m150, "elfrun IDE3/hello.sw", 4.0)
+    scr = run(m150, "elfrun IDE3/Public/App/hello.sw", 4.0)
     n = norm(scr)
     check("G2 (Day 54) no RAM at 0x09FF0000, but the stack is a pool frame now: elfrun runs, no readback error",
           "Hello from hello.sw!" in n and "exited with code 0" in n and "readback mismatch" not in n, scr)

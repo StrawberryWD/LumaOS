@@ -17,7 +17,7 @@ A scratch copy of lumaos-5.0-text.img is prepared on the HOST:
 
 What it proves, through the real kernel in QEMU text mode:
   A. boot: no FAIL/PANIC line on the console;
-  B. `elfmap IDE3/data.sw` prints exactly what the HOST computes from the file
+  B. `elfmap IDE3/Public/App/data.sw` prints exactly what the HOST computes from the file
      (copy/zero sizes, FNV-1a sums, first bytes of every segment, .bss bytes, entry
      bytes, totals) AND - independent of anything the kernel printed - the guest's
      PHYSICAL MEMORY read through the QEMU monitor (`xp`) equals the file bytes at every
@@ -222,8 +222,8 @@ try:
 
     # ---------------- B/C: real ELFs and synthetic ELF on LMFS and FAT12 -----------------
     cases = [
-        ("B data.sw  LMFS", "IDE3/data.sw", DATA, data_bytes, 3.0),
-        ("B hello.sw LMFS", "IDE3/hello.sw", HELLO, hello_bytes, 2.5),
+        ("B data.sw  LMFS", "IDE3/Public/App/data.sw", DATA, data_bytes, 3.0),
+        ("B hello.sw LMFS", "IDE3/Public/App/hello.sw", HELLO, hello_bytes, 2.5),
         ("C big.sw   LMFS", "IDE3/big.sw", bigf, BIG, 3.0),
         ("C DATA.SW  FAT12", "IDE0/DATA.SW", DATA, data_bytes, 4.0),
         ("C BIG.SW   FAT12", "IDE0/BIG.SW", bigf, BIG, 4.0),
@@ -252,7 +252,7 @@ try:
               strip(outputs[a]) == strip(outputs[b]), outputs[a] + "\n----\n" + outputs[b])
 
     # ---------------- D: a rejected file never touches memory ------------------------------
-    run(m, "elfmap IDE3/data.sw", 3.0)
+    run(m, "elfmap IDE3/Public/App/data.sw", 3.0)
     before = m._read_bytes(A, 0x100)
     seg0 = segments(DATA)[0][0][3]           # filesz of PT_LOAD #0 (headers only: 0xd4)
     check("D0 data.sw's first segment (%d B) is in memory at 0x08048000" % seg0,
@@ -279,7 +279,7 @@ try:
     scr = run(m, "elfmap")
     check("E5 usage", "usage: elfmap" in scr, scr)
     scr = run(m, "elfmap kday42/../hello.sw", 3.0)
-    check("E6 '..' in the path resolves", "elfmap: OK" in scr and "IDE3/hello.sw" in scr, scr)
+    check("E6 '..' in the path resolves", "elfmap: OK" in scr and "IDE3/Public/App/hello.sw" in scr, scr)
 
     # ---------------- F: help, cd + bare name, other commands unchanged ------------------
     scr = run(m, "help", 1.5)
@@ -301,7 +301,7 @@ m64 = Machine(IMG, "d45m64", gui=False, extra=["-m", "64"])
 try:
     scr, seen = boot(m64)
     check("G0 boots with only 64 MB of RAM", "/ >" in scr, scr)
-    scr = run(m64, "elfmap IDE3/hello.sw", 3.0)
+    scr = run(m64, "elfmap IDE3/Public/App/hello.sw", 3.0)
     n = norm(scr)
     check("G1 load fails with the readback-mismatch error",
           "elfmap: FAIL - memory readback mismatch" in n, scr)
@@ -309,7 +309,7 @@ try:
           re.search(r"at 0x08048000: wrote 0x7f, read back 0x(00|ff)", n) is not None, scr)
     check("G3 image reported NOT loaded, no OK line",
           "image NOT loaded" in n and "elfmap: OK" not in n, scr)
-    scr = run(m64, "elfload IDE3/hello.sw", 2.0)
+    scr = run(m64, "elfload IDE3/Public/App/hello.sw", 2.0)
     check("G4 elfload (validation only, no memory access) still OK on 64 MB", "elfload: OK" in scr, scr)
 finally:
     m64.close()

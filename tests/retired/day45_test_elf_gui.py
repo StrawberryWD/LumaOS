@@ -3,7 +3,7 @@ tests/day45_test_elf_gui.py - Day 45 smoke test on the GUI build.
 
     ./build.sh && python3 tests/day45_test_elf_gui.py [outdir]
 
-Boots the GUI image, runs `elfmap IDE3/data.sw` and `elfmap IDE0/HELLO.SW` in the GUI
+Boots the GUI image, runs `elfmap IDE3/Public/App/data.sw` and `elfmap IDE0/HELLO.SW` in the GUI
 terminal, checks g_terminal shows the segment lines / [ok] / OK verdict, and that the guest
 physical memory (monitor `xp`) holds data.sw's bytes. Exhaustive checks: day45_test_elf_map.py.
 """
@@ -29,10 +29,10 @@ try:
     scr = m.wait_for("Type 'help'", timeout=150)
     check("GUI booted", "Type 'help'" in scr, scr)
     time.sleep(2)
-    m.line("elfmap IDE3/data.sw", 3.5)
+    m.line("elfmap IDE3/Public/App/data.sw", 3.5)
     scr = m.gui_screen()
-    tail = scr.split("elfmap IDE3/data.sw")[-1]
-    check("size line", "IDE3/data.sw: %d bytes" % len(data) in tail, scr)
+    tail = scr.split("elfmap IDE3/Public/App/data.sw")[-1]
+    check("size line", "IDE3/Public/App/data.sw: %d bytes" % len(data) in tail, scr)
     check("4 segments listed, all [ok]", tail.count("[ok]") == 4, scr)
     check(".bss line is zero", "bss %08x: 00 00 00 00 00 00 00 00" % BSS in tail, scr)
     check("OK verdict", "elfmap: OK - image loaded, entry 0x%08x" % F.entry in tail, scr)

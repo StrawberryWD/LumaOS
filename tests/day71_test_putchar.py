@@ -52,15 +52,15 @@ def run_prog(m, cmd, screen):
 m = Machine(None, "d71a", gui=False, cdrom="lumaos-5.0-text.iso", hd=False)
 try:
     m.wait_for("Text-mode shell ready", timeout=90)
-    verify("CD/RAM0", run_prog(m, "run putc.sw a b", m.text_screen))
+    verify("CD/RAM0", run_prog(m, "run Public/App/putc.sw a b", m.text_screen))
 finally:
     m.close()
 
 m = Machine(fresh("lumaos-5.0-text.img", "d71b"), "d71b", gui=False)
 try:
     m.wait_for("Text-mode shell ready", timeout=90)
-    verify("HD/IDE3", run_prog(m, "run IDE3/putc.sw a b", m.text_screen))
-    s = run_prog(m, "run IDE3/putc.sw", m.text_screen)
+    verify("HD/IDE3", run_prog(m, "run IDE3/Public/App/putc.sw a b", m.text_screen))
+    s = run_prog(m, "run IDE3/Public/App/putc.sw", m.text_screen)
     check("HD: no args -> no 'args:' line", "args:" not in s and "all checks OK" in s, s[-500:])
 finally:
     m.close()
@@ -69,7 +69,7 @@ for vga in ("std", "vmware"):
     g = Machine(None, "d71g" + vga, gui=True, elf="build/kernel.elf", vga=vga, cdrom="lumaos-5.0.iso", hd=False)
     try:
         g.wait_for("Type 'help'", timeout=120); time.sleep(2)
-        g.line("run putc.sw a b", 4.0)
+        g.line("run Public/App/putc.sw a b", 4.0)
         s = g.gui_screen()
         check("[%s] GUI: putc.sw all checks OK" % vga, "putc.sw: all checks OK" in s and "args: <a> <b>" in s, s[-600:])
     finally:

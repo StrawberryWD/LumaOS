@@ -17,7 +17,7 @@ A scratch copy of lumaos-5.0-text.img is prepared on the HOST:
 
 What it proves, through the real kernel in QEMU text mode:
   A. boot: every boot-time self-test line seen on the console is free of "FAIL";
-  B. `elfload IDE3/hello.sw` (LMFS) prints Magic OK + Entry + segment table, and every
+  B. `elfload IDE3/Public/App/hello.sw` (LMFS) prints Magic OK + Entry + segment table, and every
      number equals what the HOST's `readelf` says for tests/hello.sw;
   C. same for the 12000-byte two-segment ELF on LMFS (indirect block, phoff far from 52,
      RW segment with .bss) AND on FAT12 -> identical output on both file systems;
@@ -176,10 +176,10 @@ try:
 
     # ---------------- B: hello.sw on LMFS vs readelf ---------------------------
     entry, rows = expected_rows(HELLO)
-    scr = run("elfload IDE3/hello.sw")
+    scr = run("elfload IDE3/Public/App/hello.sw")
     n = norm(scr)
     size = os.path.getsize(HELLO)
-    check("B1 size line", "IDE3/hello.sw: %d bytes" % size in scr, scr)
+    check("B1 size line", "IDE3/Public/App/hello.sw: %d bytes" % size in scr, scr)
     check("B2 Magic OK", "Magic: OK" in n, scr)
     check("B3 Entry == readelf (0x%08x)" % entry, "Entry: 0x%08x" % entry in n, scr)
     for r in rows:
@@ -235,7 +235,7 @@ try:
     scr = run("elfload")
     check("E7 usage", "usage: elfload" in scr, scr)
     scr = run("elfload kday42/../hello.sw")
-    check("E8 '..' in the path resolves", "elfload: OK" in scr and "IDE3/hello.sw" in scr, scr)
+    check("E8 '..' in the path resolves", "elfload: OK" in scr and "IDE3/Public/App/hello.sw" in scr, scr)
 
     # ---------------- F: help, cd + bare name, elfinfo unchanged -----------------
     scr = run("help", 1.5)

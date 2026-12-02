@@ -183,7 +183,7 @@ try:
 
     # ---------------- B: run hello.sw ---------------------------------------------------
     H = ["Hello from hello.sw!"]
-    expect(m, "B1 LMFS full path", "run IDE3/hello.sw", H)
+    expect(m, "B1 LMFS full path", "run IDE3/Public/App/hello.sw", H)
     expect(m, "B2 FAT12 (case-insensitive FAT name)", "run IDE0/HELLO.SW", H, 3.0)
     expect(m, "B3 '..' in the path", "run kday42/../hello.sw", H, 3.0)
     expect(m, "B4 upper-case extension (.SW) on LMFS", "run IDE3/UP.SW", H)
@@ -242,7 +242,7 @@ try:
     scr = run(m, "help", 1.5)
     check("H3 help lists run and elfrun", re.search(r"^\s*run\b", scr, re.M) is not None and "elfrun" in scr, scr)
     scr = run(m, "elfrun hello.sw", 2.5)
-    check("H4 elfrun (Day 46) unchanged", "elfrun: running IDE3/hello.sw at entry 0x%08x" % elf_facts(HELLO).entry in scr and "exited with code 0" in scr, scr)
+    check("H4 elfrun (Day 46) unchanged", "elfrun: running IDE3/Public/App/hello.sw at entry 0x%08x" % elf_facts(HELLO).entry in scr and "exited with code 0" in scr, scr)
     scr = run(m, "elfrun -v exit.sw", 2.5)
     check("H5 elfrun -v (Day 47) unchanged", "stack used" in scr and "left via ret" in scr and "code -1" in scr, scr)
     scr = run(m, "elfmap hello.sw", 3.0)
@@ -255,7 +255,7 @@ m150 = Machine(IMG, "d48m150", gui=False, extra=["-m", "150"])
 try:
     scr, seen = boot(m150)
     check("G0 boots with 150 MB", "/ >" in scr, scr)
-    scr = run(m150, "run IDE3/hello.sw", 4.0)
+    scr = run(m150, "run IDE3/Public/App/hello.sw", 4.0)
     n = norm(scr)
     check("G1 (Day 54) -m 150: the stack is a pool frame, so the program runs",
           "Hello from hello.sw!" in n and "readback mismatch" not in n and "not executed" not in n, scr)
@@ -269,7 +269,7 @@ finally:
 m64 = Machine(IMG, "d48m64", gui=False, extra=["-m", "64"])
 try:
     scr, seen = boot(m64)
-    scr = run(m64, "run IDE3/hello.sw", 4.0)
+    scr = run(m64, "run IDE3/Public/App/hello.sw", 4.0)
     n = norm(scr)
     check("I1 -m 64 (Day 54): runs from pool frames, no readback mismatch",
           "Hello" in n and "memory readback mismatch" not in n and "not executed" not in n, scr)

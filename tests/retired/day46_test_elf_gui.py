@@ -3,7 +3,7 @@ tests/day46_test_elf_gui.py - Day 46 smoke test on the GUI build.
 
     ./build.sh && python3 tests/day46_test_elf_gui.py [outdir]
 
-Boots the GUI image, runs `elfrun IDE3/hello.sw`, `elfrun IDE0/HELLO.SW`, `elfrun IDE3/data.sw`
+Boots the GUI image, runs `elfrun IDE3/Public/App/hello.sw`, `elfrun IDE0/HELLO.SW`, `elfrun IDE3/Public/App/data.sw`
 in the GUI terminal and checks g_terminal shows the program's own output and the exit-code line,
 that a second run works, that a rejected file is not executed, and that the terminal is still alive.
 (Programs run in Ring 0 inside the kernel's own thread of control, so a GUI that keeps redrawing and
@@ -34,22 +34,22 @@ try:
     scr = m.wait_for("Type 'help'", timeout=150)
     check("GUI booted", "Type 'help'" in scr, scr)
     time.sleep(2)
-    m.line("elfrun IDE3/hello.sw", 3.0)
+    m.line("elfrun IDE3/Public/App/hello.sw", 3.0)
     scr = m.gui_screen()
-    tail = scr.split("elfrun IDE3/hello.sw")[-1]
-    check("running line", "elfrun: running IDE3/hello.sw at entry 0x%08x" % elf_facts("tests/hello.sw").entry in tail, scr)
+    tail = scr.split("elfrun IDE3/Public/App/hello.sw")[-1]
+    check("running line", "elfrun: running IDE3/Public/App/hello.sw at entry 0x%08x" % elf_facts("tests/hello.sw").entry in tail, scr)
     check("program output", "Hello from hello.sw!" in tail, scr)
-    check("exit line", "elfrun: IDE3/hello.sw exited with code 0" in tail, scr)
+    check("exit line", "elfrun: IDE3/Public/App/hello.sw exited with code 0" in tail, scr)
     m.png(f"{out}/1_elfrun.png")
     m.line("elfrun IDE0/HELLO.SW", 3.5)
     tail = m.gui_screen().split("elfrun IDE0/HELLO.SW")[-1]
     check("FAT: output + exit 0", "Hello from hello.sw!" in tail and "exited with code 0" in tail, tail)
-    m.line("elfrun IDE3/data.sw", 3.5)
-    tail = m.gui_screen().split("elfrun IDE3/data.sw")[-1]
+    m.line("elfrun IDE3/Public/App/data.sw", 3.5)
+    tail = m.gui_screen().split("elfrun IDE3/Public/App/data.sw")[-1]
     check("data.sw (4 segments): .rodata text printed, self-check exit 0",
           "LumaOS Day45 .rodata: segments land at p_vaddr" in tail and "exited with code 0" in tail, tail)
-    m.line("elfrun IDE3/hello.sw", 3.0)
-    tail = m.gui_screen().split("elfrun IDE3/hello.sw")[-1]
+    m.line("elfrun IDE3/Public/App/hello.sw", 3.0)
+    tail = m.gui_screen().split("elfrun IDE3/Public/App/hello.sw")[-1]
     check("second run of hello.sw works (reloaded)", "Hello from hello.sw!" in tail and "exited with code 0" in tail, tail)
     m.line("elfrun IDE0/HELLO.TXT", 2.0)
     tail = m.gui_screen().split("elfrun IDE0/HELLO.TXT")[-1]

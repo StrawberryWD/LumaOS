@@ -34,7 +34,7 @@ m = Machine("build-text/test-d75h.img", "d75h", gui=False)
 try:
     m.wait_for("Text-mode shell ready", timeout=90)
     for d in ("IDE3", "IDE0"):
-        s = run_prog(m, "run IDE3/fsops.sw " + d); q = squash(s)
+        s = run_prog(m, "run IDE3/Public/App/fsops.sw " + d); q = squash(s)
         check("fsops.sw %s: all checks OK, no FAIL" % d, "fsops.sw:allchecksOK" in q and "FAIL" not in q, s[-900:])
         check("fsops.sw %s: exit code 0" % d, "exitedwithcode" not in q, s[-400:])
 finally:

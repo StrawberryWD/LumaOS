@@ -173,13 +173,13 @@ try:
     expect(m, "B1 acceptance (bare name after cd)", "run hello.sw luma", ["Hello from hello.sw!", "Hello, luma!"])
     expect(m, "B2 no argument -> no greeting line", "run hello.sw", ["Hello from hello.sw!"])
     expect(m, "B3 extra args are ignored by hello.sw", "run hello.sw a b c", ["Hello from hello.sw!", "Hello, a!"])
-    expect(m, "B4 full LMFS path", "run IDE3/hello.sw Claude", ["Hello from hello.sw!", "Hello, Claude!"])
+    expect(m, "B4 full LMFS path", "run IDE3/Public/App/hello.sw Claude", ["Hello from hello.sw!", "Hello, Claude!"])
     expect(m, "B5 FAT12", "run IDE0/HELLO.SW fat", ["Hello from hello.sw!", "Hello, fat!"], 3.0)
 
     # ---------------- C: args.sw exact output ---------------------------------------------------
     expect(m, "C1 argv[0] only", "run args.sw", ["argc=1", "argv[0]=<args.sw>", "argv[argc]=NULL"])
-    expect(m, "C2 path is argv[0] verbatim", "run IDE3/args.sw x",
-           ["argc=2", "argv[0]=<IDE3/args.sw>", "argv[1]=<x>", "argv[argc]=NULL"])
+    expect(m, "C2 path is argv[0] verbatim", "run IDE3/Public/App/args.sw x",
+           ["argc=2", "argv[0]=<IDE3/Public/App/args.sw>", "argv[1]=<x>", "argv[argc]=NULL"])
     expect(m, "C3 quotes, spaces, empty arg", 'run args.sw one "two words" ""',
            ["argc=4", "argv[0]=<args.sw>", "argv[1]=<one>", "argv[2]=<two words>", "argv[3]=<>", "argv[argc]=NULL"], 3.0)
     expect(m, "C4 repeated spaces collapse", "run args.sw   a     b",

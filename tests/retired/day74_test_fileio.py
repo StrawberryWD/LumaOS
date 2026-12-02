@@ -46,12 +46,12 @@ def verify(tag, s, empty="ok"):
 m = Machine(None, "d74a", gui=False, cdrom="lumaos-5.0-text.iso", hd=False)
 try:
     m.wait_for("Text-mode shell ready", timeout=90)
-    verify("RAM0 (LMFS, from CD)", run_prog(m, "run fileio.sw RAM0/fixture.txt"))
-    verify("CD0 (ISO9660)", run_prog(m, "run fileio.sw CD0/ETC/FIXTURE.TXT"), empty="(none)")
-    verify("relative path (bare name)", run_prog(m, "run fileio.sw fixture.txt"))
-    s = run_prog(m, "run fileio.sw RAM0/fixture.txt leak"); q = squash(s)
+    verify("RAM0 (LMFS, from CD)", run_prog(m, "run Public/App/fileio.sw CD0/ETC/FIXTURE.TXT"))
+    verify("CD0 (ISO9660)", run_prog(m, "run Public/App/fileio.sw CD0/ETC/FIXTURE.TXT"), empty="(none)")
+    verify("relative path (bare name)", run_prog(m, "run Public/App/fileio.sw fixture.txt"))
+    s = run_prog(m, "run Public/App/fileio.sw CD0/ETC/FIXTURE.TXT leak"); q = squash(s)
     check("leaking run: 3 files left open on purpose, still all checks OK", "leaking3openfilesonpurpose" in q and "fileio.sw:allchecksOK" in q, s[-600:])
-    verify("run after the leaking run (fd table was reset)", run_prog(m, "run fileio.sw RAM0/fixture.txt"))
+    verify("run after the leaking run (fd table was reset)", run_prog(m, "run Public/App/fileio.sw CD0/ETC/FIXTURE.TXT"))
     s = run_prog(m, "pginfo", 1.5)
     check("no frame pool damage (pginfo prints)", "framepool:" in squash(s))
 finally:
@@ -60,8 +60,8 @@ finally:
 m = Machine(fresh("lumaos-5.0-text.img", "d74b"), "d74b", gui=False)
 try:
     m.wait_for("Text-mode shell ready", timeout=90)
-    verify("IDE3 (LMFS on the hard disk)", run_prog(m, "run fileio.sw IDE3/fixture.txt"))
-    verify("IDE0 (FAT12)", run_prog(m, "run fileio.sw IDE0/FIXTURE.TXT"), empty="(none)")
+    verify("IDE3 (LMFS on the hard disk)", run_prog(m, "run Public/App/fileio.sw IDE3/fixture.txt"))
+    verify("IDE0 (FAT12)", run_prog(m, "run Public/App/fileio.sw IDE0/FIXTURE.TXT"), empty="(none)")
 finally:
     m.close()
 
@@ -69,7 +69,7 @@ for vga in ("std", "vmware"):
     g = Machine(None, "d74g" + vga, gui=True, elf="build/kernel.elf", vga=vga, cdrom="lumaos-5.0.iso", hd=False)
     try:
         g.wait_for("Type 'help'", timeout=120); time.sleep(2)
-        g.line("run fileio.sw RAM0/fixture.txt", 12.0)
+        g.line("run Public/App/fileio.sw CD0/ETC/FIXTURE.TXT", 12.0)
         s = g.gui_screen()
         check("[%s] GUI: fileio.sw all checks OK" % vga, "fileio.sw: all checks OK" in s, s[-600:])
     finally:

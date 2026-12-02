@@ -25,7 +25,7 @@ The FAT12 volume gets HELLO.SW / COUNTER.SW copies (multi-cluster not needed her
 
 What it proves, through the real kernel in QEMU text mode:
   A. boot: no FAIL/PANIC line;
-  B. `elfrun IDE3/hello.sw` and `IDE0/HELLO.SW`: the program's own output appears between the
+  B. `elfrun IDE3/Public/App/hello.sw` and `IDE0/HELLO.SW`: the program's own output appears between the
      "running ... at entry" and "exited with code 0" lines, identical on both file systems;
   C. data.sw (4 PT_LOAD: .rodata/.data/.bss all used at run time) exits 0 = its self-check;
   D. exit codes: 77, -1, 101; ver.sw's putchar output;
@@ -269,7 +269,7 @@ try:
     check("A1 no FAIL/PANIC line on the boot console (%d lines seen)" % len(seen), not bad, "\n".join(bad))
 
     # ---------------- B: hello.sw on LMFS and FAT ----------------------------------
-    s1 = expect_run(m, "B1 hello.sw LMFS", "IDE3/hello.sw", ["Hello from hello.sw!"], 0)
+    s1 = expect_run(m, "B1 hello.sw LMFS", "IDE3/Public/App/hello.sw", ["Hello from hello.sw!"], 0)
     _entry = elf_facts(HELLO).entry
     check("B1b entry is hello.sw's e_entry 0x%08x (readelf agrees)" % _entry,
           "at entry 0x%08x" % _entry in s1 and
@@ -279,7 +279,7 @@ try:
     check("B3 same output text on LMFS and FAT12", strip(s1) == strip(s2), s1 + "\n----\n" + s2)
 
     # ---------------- C: data.sw exercises .rodata/.data/.bss at run time -----------
-    expect_run(m, "C1 data.sw LMFS (self-check code 0)", "IDE3/data.sw",
+    expect_run(m, "C1 data.sw LMFS (self-check code 0)", "IDE3/Public/App/data.sw",
                ["LumaOS Day45 .rodata: segments land at p_vaddr"], 0, 3.0)
     expect_run(m, "C2 DATA.SW FAT12", "IDE0/DATA.SW",
                ["LumaOS Day45 .rodata: segments land at p_vaddr"], 0, 4.0)
@@ -293,7 +293,7 @@ try:
     scr = run(m, "ls", 1.5)
     check("E2 shell intact after regs.sw: ls lists files (needs DF=0 and valid ds/es)",
           "hello.sw" in scr and "regs.sw" in scr and "counter.sw" in scr, scr)
-    expect_run(m, "E3 hello.sw again after regs.sw", "IDE3/hello.sw", ["Hello from hello.sw!"], 0)
+    expect_run(m, "E3 hello.sw again after regs.sw", "IDE3/Public/App/hello.sw", ["Hello from hello.sw!"], 0)
     scr = run(m, "echo still-alive-46", 1.0)
     check("E4 keyboard input still works (IF restored) and echo works", "still-alive-46" in scr, scr)
 
@@ -323,14 +323,14 @@ try:
     check("G3 directory", "directory" in scr and "running" not in scr, scr)
     scr = run(m, "elfrun")
     check("G4 usage", "usage: elfrun" in scr, scr)
-    expect_run(m, "G5 '..' in the path", "IDE3/hello.sw", ["Hello from hello.sw!"], 0, 3.0,
+    expect_run(m, "G5 '..' in the path", "IDE3/Public/App/hello.sw", ["Hello from hello.sw!"], 0, 3.0,
                cmd="elfrun kday42/../hello.sw")
 
     # ---------------- H: help, cd + bare name, Days 43-45 commands unchanged --------------
     scr = run(m, "help", 1.5)
     check("H1 listed by help", "elfrun" in scr, scr)
     m.line("cd IDE3", 0.8)
-    expect_run(m, "H2 bare name after cd IDE3", "IDE3/hello.sw", ["Hello from hello.sw!"], 0, 2.5, cmd="elfrun hello.sw")
+    expect_run(m, "H2 bare name after cd IDE3", "IDE3/Public/App/hello.sw", ["Hello from hello.sw!"], 0, 2.5, cmd="elfrun hello.sw")
     scr = run(m, "elfinfo data.sw", 2.0)
     check("H3 elfinfo (Day 43) still works", "check: OK" in scr, scr)
     scr = run(m, "elfload data.sw", 2.0)
@@ -345,13 +345,13 @@ m64 = Machine(IMG, "d46m64", gui=False, extra=["-m", "64"])
 try:
     scr, seen = boot(m64)
     check("I0 boots with only 64 MB of RAM", "/ >" in scr, scr)
-    scr = run(m64, "elfrun IDE3/hello.sw", 3.0)
+    scr = run(m64, "elfrun IDE3/Public/App/hello.sw", 3.0)
     n = norm(scr)
     check("I1 (Day 54) runs on 64 MB: Hello printed, exited with code 0, no readback error",
           "Hello" in n and "exited with code 0" in n and "readback" not in n, scr)
     check("I2 no 'cannot map', no 'nothing was executed'",
           "cannot map" not in n and "nothing was executed" not in n, scr)
-    scr = run(m64, "elfload IDE3/hello.sw", 2.0)
+    scr = run(m64, "elfload IDE3/Public/App/hello.sw", 2.0)
     check("I3 elfload (validation only) still OK on 64 MB", "elfload: OK" in scr, scr)
 finally:
     m64.close()
