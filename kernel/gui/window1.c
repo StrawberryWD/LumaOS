@@ -222,9 +222,16 @@ static int        win_alive[MAX_WINDOWS];      /* 1 = slot holds a live window *
 /* id of the window terminal_render() is drawing (for gui_fill_body) */
 static int        g_render_win = WIN_TERMINAL;
 
+/* DAY85: 统一叠放戳。内置窗口（windows[]/z_order[]）和用户窗口（uw[]/uw_z[]）各自保持自己的顺序，但每次“提到最前”都盖一个全局递增的戳，
+ * 画图、点击命中、键盘焦点都按戳比较——所以终端可以盖在 Explorer 上，反过来也行（以前用户窗口永远在内置窗口之上）。 */
+static unsigned g_zstamp;
+static unsigned win_zs[MAX_WINDOWS];
+static unsigned uw_zs[6];                       /* UW_MAX（6）；下面 uw[] 定义处有静态断言式检查 */
+
 /* Raise window `id` to front (top of the live z_order range) */
 static void gui_window_raise(int id)
 {
+    if (id >= 0 && id < MAX_WINDOWS) win_zs[id] = ++g_zstamp;
     int pos = -1;
     for (int i = 0; i < z_order_count; i++) {
         if (z_order[i] == id) { pos = i; break; }
@@ -1028,6 +1035,7 @@ int gui_window_count(void)
 
 /* Focus the front-most visible, non-minimized window (z_order top->bottom).
  * If there is none, active_window becomes -1 (nobody has the keyboard). */
+static unsigned gui_uwin_top_stamp(void);       /* 最上面没最小化的用户窗口的戳；没有 0 */
 void gui_focus_topmost(void)
 {
     for (int zi = z_order_count - 1; zi >= 0; zi--) {
@@ -1035,6 +1043,7 @@ void gui_focus_topmost(void)
         if (id < 0 || id >= MAX_WINDOWS) continue;
         if (!(windows[id].flags & WIN_VISIBLE)) continue;
         if (  windows[id].flags & WIN_MINIMIZED) continue;
+        if (gui_uwin_top_stamp() > win_zs[id]) break;      /* DAY85: 最前面的是用户窗口：键盘归它，内置窗口不当焦点 */
         gui_window_focus(id);
         return;
     }
@@ -1888,6 +1897,36 @@ typedef struct {
 } uw_t;
 static uw_t uw[UW_MAX];
 static int  uw_z[UW_MAX], uw_zn;                 /* 叠放顺序：下标 0 = 最底，uw_zn-1 = 最顶 */
+typedef char uw_zs_size_check[(UW_MAX == 6) ? 1 : -1];
+
+static void uw_take_focus(void)                  /* 用户窗口拿到键盘焦点：内置窗口都失去焦点（标题栏变灰） */
+{
+    active_window = -1;
+    for (int i = 0; i < MAX_WINDOWS; i++) windows[i].flags &= (unsigned char)~WIN_ACTIVE;
+}
+static unsigned builtin_top_stamp(void)         /* 最上面可见、没最小化的内置窗口的戳 */
+{
+    unsigned m = 0;
+    for (int i = 0; i < z_order_count; i++) {
+        int id = z_order[i];
+        if (id < 0 || id >= MAX_WINDOWS) continue;
+        if (!(windows[id].flags & WIN_VISIBLE) || (windows[id].flags & WIN_MINIMIZED)) continue;
+        if (win_zs[id] > m) m = win_zs[id];
+    }
+    return m;
+}
+static int builtin_covers(int x, int y, unsigned stamp)   /* 有没有比 stamp 更靠前的内置窗口盖住 (x,y) */
+{
+    for (int i = 0; i < z_order_count; i++) {
+        int id = z_order[i];
+        if (id < 0 || id >= MAX_WINDOWS) continue;
+        if (!(windows[id].flags & WIN_VISIBLE) || (windows[id].flags & WIN_MINIMIZED)) continue;
+        if (win_zs[id] <= stamp) continue;
+        gui_window_t *w = &windows[id];
+        if (x >= w->x && x < w->x + w->w && y >= w->y && y < w->y + w->h) return 1;
+    }
+    return 0;
+}
 
 static void uw_raise(int id)
 {
@@ -1898,11 +1937,24 @@ static void uw_raise(int id)
     uw_z[uw_zn - 1] = id;
     g_terminal.redraw_needed = 1;
 }
+static void uw_raise_focus(int id)               /* 提到最前并拿焦点（点击、Dock、新开） */
+{
+    uw_raise(id);
+    uw_zs[id] = ++g_zstamp;
+    uw_take_focus();
+    g_terminal.redraw_needed = 1;
+}
+static unsigned gui_uwin_top_stamp(void)
+{
+    for (int i = uw_zn - 1; i >= 0; i--)
+        if (!uw[uw_z[i]].min) return uw_zs[uw_z[i]];
+    return 0;
+}
 
 int gui_uwin_focus(void)                          /* 最上面的、没最小化的用户窗口；没有 -1 */
 {
     for (int i = uw_zn - 1; i >= 0; i--)
-        if (!uw[uw_z[i]].min) return uw_z[i];
+        if (!uw[uw_z[i]].min) return (uw_zs[uw_z[i]] >= builtin_top_stamp()) ? uw_z[i] : -1;   /* DAY85: 内置窗口更靠前 = 焦点在它那 */
     return -1;
 }
 
@@ -1928,7 +1980,7 @@ int gui_uwin_open(const char *title, int w, int h, gui_uwin_draw_fn draw, gui_uw
     u->title[i] = 0;
     u->draw = draw; u->mouse = mouse; u->wheel = wheel;
     uw_z[uw_zn++] = id;
-    g_terminal.redraw_needed = 1;
+    uw_raise_focus(id);
     return id;
 }
 
@@ -1944,6 +1996,7 @@ void gui_uwin_close(int id)
     int j = 0;
     for (int i = 0; i < uw_zn; i++) if (uw_z[i] != id) uw_z[j++] = uw_z[i];
     uw_zn = j;
+    gui_focus_topmost();                          /* DAY85: 关掉后焦点交给现在最靠前的窗口（可能是内置窗口） */
     g_terminal.redraw_needed = 1;
 }
 
@@ -2007,7 +2060,7 @@ static int uw_mouse(int x, int y, int left, int click)
             if (!uw[id].used || !uw[id].min) continue;
             int cx, cy, cw, ch; uw_chip_rect(id, &cx, &cy, &cw, &ch);
             if (x >= cx && x < cx + cw && y >= cy && y < cy + ch) {
-                uw[id].min = 0; uw_raise(id); g_terminal.redraw_needed = 1;
+                uw[id].min = 0; uw_raise_focus(id);
                 return 1;
             }
         }
@@ -2017,7 +2070,8 @@ static int uw_mouse(int x, int y, int left, int click)
         uw_t *u = &uw[id];
         if (u->min) continue;
         if (x < u->x || x >= u->x + u->w || y < u->y || y >= u->y + u->h) continue;
-        if (click && zi != uw_zn - 1) { uw_raise(id); }    /* 点到下面的窗口：先提到最上面 */
+        if (builtin_covers(x, y, uw_zs[id])) return 0;      /* DAY85: 这一点被更靠前的内置窗口（终端/设置）盖住：交给它 */
+        if (click && (zi != uw_zn - 1 || gui_uwin_focus() != id)) { uw_raise_focus(id); }    /* 点到的窗口：提到最前并拿焦点 */
         int ccx = u->x + 2, ccy = u->y + TITLEBAR_H + 1, ccw = u->w - 4, cch = u->h - TITLEBAR_H - 3;
         if (x >= ccx && x < ccx + ccw && y >= ccy && y < ccy + cch) {
             if (click) u->cdrag = 1;
@@ -2056,6 +2110,7 @@ int gui_uwin_wheel(int delta)
         if (u->min) continue;
         int ccx = u->x + 2, ccy = u->y + TITLEBAR_H + 1, ccw = u->w - 4, cch = u->h - TITLEBAR_H - 3;
         if (mouse_x >= ccx && mouse_x < ccx + ccw && mouse_y >= ccy && mouse_y < ccy + cch) {
+            if (builtin_covers(mouse_x, mouse_y, uw_zs[id])) return 0;
             if (u->wheel) u->wheel(id, mouse_x - ccx, mouse_y - ccy, delta < 0 ? 1 : -1);
             return 1;
         }
@@ -2063,28 +2118,50 @@ int gui_uwin_wheel(int delta)
     return 0;
 }
 
-static void uw_draw_all(void)
+static void uw_draw_one(int id, int top)
 {
-    int top = gui_uwin_focus();
+    uw_t *u = &uw[id];
+    gui_draw_chrome(u->x, u->y, u->w, u->h, u->title, id == top, u->max, 0);
+    if (u->draw) u->draw(id, u->x + 2, u->y + TITLEBAR_H + 1, u->w - 4, u->h - TITLEBAR_H - 3);
+}
+
+static void uw_draw_chips(void)                    /* 最小化的窗口：桌面底部的标签，总在窗口之上 */
+{
     for (int zi = 0; zi < uw_zn; zi++) {
         int id = uw_z[zi];
         uw_t *u = &uw[id];
-        if (u->min) {
-            int cx, cy, cw, ch; uw_chip_rect(id, &cx, &cy, &cw, &ch);
-            int hot = (mouse_x >= cx && mouse_x < cx + cw && mouse_y >= cy && mouse_y < cy + ch);
-            gui_draw_shadow_r(cx, cy, cw, ch, 8);
-            gui_round_rect(cx, cy, cw, ch, 8, COL_PANEL_BORDER);
-            gui_round_rect(cx + 1, cy + 1, cw - 2, ch - 2, 7, hot ? COL_MENU_HILITE : COL_POPUP_BG);
-            gui_fill_disc(cx + 9, cy + ch / 2, 3, COL_BTN_MIN);
-            char buf[16]; int n = 0;
-            while (u->title[n] && n < 14) { buf[n] = u->title[n]; n++; }
-            buf[n] = 0;
-            vga_draw_string(cx + 18, cy + 4, buf, hot ? COL_MENU_HILITE_TEXT : COL_MENUTEXT);
-            continue;
-        }
-        gui_draw_chrome(u->x, u->y, u->w, u->h, u->title, id == top, u->max, 0);
-        if (u->draw) u->draw(id, u->x + 2, u->y + TITLEBAR_H + 1, u->w - 4, u->h - TITLEBAR_H - 3);
+        if (!u->min) continue;
+        int cx, cy, cw, ch; uw_chip_rect(id, &cx, &cy, &cw, &ch);
+        int hot = (mouse_x >= cx && mouse_x < cx + cw && mouse_y >= cy && mouse_y < cy + ch);
+        gui_draw_shadow_r(cx, cy, cw, ch, 8);
+        gui_round_rect(cx, cy, cw, ch, 8, COL_PANEL_BORDER);
+        gui_round_rect(cx + 1, cy + 1, cw - 2, ch - 2, 7, hot ? COL_MENU_HILITE : COL_POPUP_BG);
+        gui_fill_disc(cx + 9, cy + ch / 2, 3, COL_BTN_MIN);
+        char buf[16]; int n = 0;
+        while (u->title[n] && n < 14) { buf[n] = u->title[n]; n++; }
+        buf[n] = 0;
+        vga_draw_string(cx + 18, cy + 4, buf, hot ? COL_MENU_HILITE_TEXT : COL_MENUTEXT);
     }
+}
+
+/* DAY85: 内置窗口和用户窗口按叠放戳合并着画（戳小的先画 = 在下面） */
+static void draw_windows_merged(void)
+{
+    int top = gui_uwin_focus();
+    int bi = 0, ui = 0;
+    for (;;) {
+        while (ui < uw_zn && uw[uw_z[ui]].min) ui++;
+        int have_b = bi < z_order_count, have_u = ui < uw_zn;
+        if (!have_b && !have_u) break;
+        int take_b = have_b && (!have_u || win_zs[z_order[bi] < 0 || z_order[bi] >= MAX_WINDOWS ? 0 : z_order[bi]] < uw_zs[uw_z[ui]]);
+        if (take_b) {
+            int wid = z_order[bi++];
+            if (wid >= 0 && wid < MAX_WINDOWS) gui_window_draw(wid);
+        } else {
+            uw_draw_one(uw_z[ui++], top);
+        }
+    }
+    uw_draw_chips();
 }
 
 /* 分辨率 / Dock 位置变了：窗口别跑到桌面外面去 */
@@ -2105,12 +2182,7 @@ static void gui_draw_frame(int mx, int my)
 
     /* Draw windows in Z-ORDER: index 0 = back, last = front.
      * Only the live z_order_count entries are ever drawn. */
-    for (int i = 0; i < z_order_count; i++) {
-        int wid = z_order[i];
-        if (wid >= 0 && wid < MAX_WINDOWS)
-            gui_window_draw(wid);
-    }
-    uw_draw_all();                         /* DAY78a: 用户窗口在内置窗口之上 */
+    draw_windows_merged();                 /* DAY85: 内置窗口 + 用户窗口按叠放戳一起画 */
 
     gui2_draw_overlay();
     gui_draw_menubar();
@@ -2209,6 +2281,23 @@ int gui_launch_program(const char *cmd)
     terminal_run_command(&g_terminal, cmd);
     g_terminal.redraw_needed = 1;
     return 0;
+}
+
+/* DAY85: Dock / 菜单 / 桌面图标的启动器是“开关式”：这个程序的窗口还没有 -> 启动；最小化着 -> 恢复并置顶；开着但不在最前 -> 置顶；
+ * 已经在最前 -> 收起（最小化）。以前每点一次都再启动一个程序，点多了窗口堆满、层级混乱。窗口按标题前缀认（一个程序一个窗口）。 */
+static void gui_toggle_program(const char *title, const char *cmd)
+{
+    int id = -1; unsigned best = 0;
+    size_t n = strlen(title);
+    for (int i = 0; i < UW_MAX; i++) {
+        if (!uw[i].used || strncmp(uw[i].title, title, n) != 0) continue;
+        if (id < 0 || uw_zs[i] >= best) { id = i; best = uw_zs[i]; }
+    }
+    if (id < 0) { gui_launch_program(cmd); return; }
+    if (uw[id].min)                    { uw[id].min = 0; uw_raise_focus(id); }
+    else if (gui_uwin_focus() == id)   { uw[id].min = 1; gui_focus_topmost(); }
+    else                               uw_raise_focus(id);
+    g_terminal.redraw_needed = 1;
 }
 
 /* ===== gui_handle_key ===== */
@@ -2355,7 +2444,7 @@ static void gui_do_new_terminal(void)
 static void gui_menu_action(int act)
 {
     switch (act) {
-    case A_ABOUT:     gui_launch_program("info");         break;
+    case A_ABOUT:     gui_toggle_program("About LumaOS", "info"); break;
     case A_SETTINGS:  gui_menu_open_window(WIN_SETTINGS); break;
     case A_SHUTDOWN:  sys_shutdown(); break;
     case A_REBOOT:    sys_reboot();   break;
@@ -2363,8 +2452,8 @@ static void gui_menu_action(int act)
     case A_CLOSEWIN:  if (active_window >= 0) gui_close_window(active_window);    break;
     case A_MINWIN:    if (active_window >= 0) gui_minimize_window(active_window); break;
     case A_ZOOMWIN:   if (active_window >= 0) gui_toggle_maximize(active_window); break;
-    case A_HELP:      gui_launch_program("help");    break;
-    case A_VERSION:   gui_launch_program("version"); break;
+    case A_HELP:      gui_toggle_program("Help", "help");    break;
+    case A_VERSION:   gui_toggle_program("Version", "version"); break;
     default: break;
     }
 }
@@ -2464,9 +2553,9 @@ void gui_handle_mouse(int x, int y, int left, int right)
         int hi = dock_hover_item(x, y);
         if (hi >= 0) {
             int wid = dock_items[hi].win_id;
-            if (wid == DOCK_ACT_FILES) { gui_launch_program("explorer"); }
-            else if (wid == DOCK_ACT_INFO) { gui_launch_program("info"); }
-            else if (wid == DOCK_ACT_TEXT) { gui_launch_program("textpad untitled.txt"); }
+            if (wid == DOCK_ACT_FILES) { gui_toggle_program("Explorer", "explorer"); }
+            else if (wid == DOCK_ACT_INFO) { gui_toggle_program("About LumaOS", "info"); }
+            else if (wid == DOCK_ACT_TEXT) { gui_toggle_program("Textpad", "textpad untitled.txt"); }
             else if (wid >= 0) {
                 if (!(windows[wid].flags & WIN_VISIBLE)) {
                     windows[wid].flags |= WIN_VISIBLE;
@@ -2572,8 +2661,8 @@ void gui_handle_mouse(int x, int y, int left, int right)
                 if (!ic->visible) continue;
                 if (x >= ic->x - 8 && x < ic->x + DESK_ICON_SZ + 8 &&
                     y >= ic->y && y < ic->y + DESK_ICON_SZ + 18) {
-                    if (ic->win_id == DOCK_ACT_FILES) { gui_launch_program("explorer"); return; }
-                    if (ic->win_id == DOCK_ACT_INFO)  { gui_launch_program("info"); return; }
+                    if (ic->win_id == DOCK_ACT_FILES) { gui_toggle_program("Explorer", "explorer"); return; }
+                    if (ic->win_id == DOCK_ACT_INFO)  { gui_toggle_program("About LumaOS", "info"); return; }
                     if (ic->win_id < 0) return;
                     gui_menu_open_window(ic->win_id);
                     return;

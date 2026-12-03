@@ -252,8 +252,9 @@ static void route_input(void)
         if (!k) break;
         uwin_t *f = slot_of_gid(gui_uwin_focus());
         if (f) push(f, WE_KEY, k, 0, 0, 0);
+        else   gui_handle_key(k);              /* DAY85: 焦点在内置窗口（终端/设置）上：按键交给它，不能丢 */
     }
-    if (keyboard_take_ctrl_c()) {
+    if (gui_uwin_focus() >= 0 && keyboard_take_ctrl_c()) {
         uwin_t *f = slot_of_gid(gui_uwin_focus());
         g_kill_pid = f ? f->pid : proc_getpid();
     }
