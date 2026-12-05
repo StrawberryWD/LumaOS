@@ -9,7 +9,7 @@ def chk(c, m):
     print(("PASS " if c else "FAIL ") + m); ok &= bool(c)
 for st in ["探测", "分区", "格式化", "复制", "引导写入"]:
     chk(st in s, f"stage {st}")
-for k in ["LBA 0", "LBA 1..5", "LBA 6..1029", "LBA 2048", "0x4C", "0xAA55", "DISK_INFO", "DISK_READ", "DISK_WRITE", "SETUP_OP", "setup.sw", "HD0", "失败回退", "最后写 LBA 0"]:
+for k in ["LBA 0", "LBA 1..4", "LBA 6..1029", "LBA 2048", "0x4C", "0xAA55", "DISK_INFO", "DISK_READ", "DISK_WRITE", "SETUP_OP", "setup.sw", "HD0", "失败回退", "最后写 LBA 0"]:
     chk(k in s, f"mentions {k}")
 # layout facts must match build.sh / mbr.asm
 b = open(os.path.join(root, "build.sh")).read()

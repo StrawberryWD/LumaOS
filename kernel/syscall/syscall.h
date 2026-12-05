@@ -304,6 +304,7 @@
 #define SYS_DISK_INFO  35
 #define SYS_DISK_READ  36
 #define SYS_DISK_WRITE 37
+#define SYS_SETUP_OP   38     /* DAY87: setup_op(op, arg)，见 kernel/core/diskctl.h */
 #define WD_PRESENT 0   /* 把画布显示出来（重绘一帧） */
 #define WD_CLEAR   1   /* a=颜色 */
 #define WD_RECT    2   /* 实心矩形 a=x b=y c=w d=h e=颜色 */

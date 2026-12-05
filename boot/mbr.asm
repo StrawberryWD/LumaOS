@@ -44,5 +44,6 @@ disk_err:
 boot_drive db 0
 msg        db "Disk error",13,10,0
 
+TIMES 446-($-$$) db 0      ; DAY87: boot code must stay below 446 bytes (the partition table lives at 0x1BE)
 TIMES 510-($-$$) db 0
 DW 0xAA55

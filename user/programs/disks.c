@@ -1,6 +1,8 @@
 /* user/programs/disks.c - DAY86: `disks.sw` —— 列出硬盘（容量、型号、MBR 分区），安装器的“探测”阶段就是它的 GUI 版。
  *   disks                  列表
  *   disks -r LBA           读一个扇区，显示前 16 字节和后 2 字节
+ *   disks -p               显示安装器的分区计划（起点 2048，大小 = 总扇区 - 2048）
+ *   disks -m --force       写 MBR：光盘上的引导代码 + 类型 0x4C 的 Active 分区（只有 Live 模式）
  *   disks -w LBA BYTE --force   把一个扇区填成 BYTE（只有光盘启动的 Live 模式允许，否则 EPERM；测试用） */
 #include "../include/luma.h"
 
@@ -28,6 +30,17 @@ int main(int argc, char **argv)
         int r = disk_write(0, num(argv[2]), 1, sec);
         if (r < 0) { printf("disks: write failed (errno %d)\n", errno); return 1; }
         printf("wrote LBA %u\n", num(argv[2]));
+        return 0;
+    }
+    if (argc >= 2 && !strcmp(argv[1], "-p")) {
+        unsigned pl[2];
+        if (setup_op(SETUP_OP_PLAN, pl) < 0) { printf("disks: no plan (errno %d)\n", errno); return 1; }
+        printf("plan: partition start %u size %u (%u MB)\n", pl[0], pl[1], pl[1] / 2048);
+        return 0;
+    }
+    if (argc >= 3 && !strcmp(argv[1], "-m") && !strcmp(argv[2], "--force")) {
+        if (setup_op(SETUP_OP_WRITE_MBR, 0) < 0) { printf("disks: write MBR failed (errno %d)\n", errno); return 1; }
+        printf("MBR written\n");
         return 0;
     }
     luma_diskinfo_t d;

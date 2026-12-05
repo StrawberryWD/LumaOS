@@ -53,6 +53,7 @@ const char *mbr_type_name(uint8_t type)
         case MBR_PART_TYPE_FAT12:     return "FAT12";
         case MBR_PART_TYPE_FAT16:     return "FAT16";
         case MBR_PART_TYPE_FAT32_LBA: return "FAT32(LBA)";
+        case MBR_PART_TYPE_LUMA:      return "LumaOS LMFS";
         default:                      return "unknown";
     }
 }
@@ -97,4 +98,31 @@ void mbr_dump(const mbr_partition_entry_t entries[MBR_PARTITION_COUNT])
         console_write_color("  (no partitions found — table is all-empty)\n",
                              COLOR_WARNING);
     }
+}
+/* DAY87: LBA -> CHS (255 heads, 63 sectors/track); anything past cylinder 1023 becomes the conventional 0xFE,0xFF,0xFF. */
+static void lba_to_chs(uint32_t lba, uint8_t chs[3])
+{
+    uint32_t c = lba / (255 * 63), r = lba % (255 * 63);
+    uint32_t h = r / 63, sct = r % 63 + 1;
+    if (c > 1023) { chs[0] = 0xFE; chs[1] = 0xFF; chs[2] = 0xFF; return; }
+    chs[0] = (uint8_t)h;
+    chs[1] = (uint8_t)(sct | ((c >> 2) & 0xC0));
+    chs[2] = (uint8_t)(c & 0xFF);
+}
+
+void mbr_build(uint8_t sector[512], uint8_t type, uint32_t start, uint32_t count, int active)
+{
+    mbr_partition_entry_t e;
+    uint8_t *t = sector + MBR_PARTITION_TABLE_OFFSET;
+    for (int i = 0; i < 64; i++) t[i] = 0;
+    e.status = active ? MBR_STATUS_ACTIVE : MBR_STATUS_INACTIVE;
+    lba_to_chs(start, e.chs_start);
+    e.type = type;
+    lba_to_chs(start + count - 1, e.chs_end);
+    e.lba_start = start;
+    e.sector_count = count;
+    const uint8_t *src = (const uint8_t *)&e;
+    for (int i = 0; i < 16; i++) t[i] = src[i];
+    sector[MBR_SIGNATURE_OFFSET] = MBR_SIGNATURE_BYTE0;
+    sector[MBR_SIGNATURE_OFFSET + 1] = MBR_SIGNATURE_BYTE1;
 }

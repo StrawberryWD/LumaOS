@@ -8,6 +8,7 @@
 #include "../drivers/block/ide.h"
 #include "../drivers/block/block.h"
 #include "../drivers/block/mbr.h"
+#include "../fs/iso9660/iso9660.h"
 
 static int      g_probed, g_present;
 static uint32_t g_sectors;
@@ -81,5 +82,33 @@ int diskctl_write(int idx, uint32_t lba, uint32_t count, const void *buf)
     block_device_t *d = ide0_block_device();
     for (uint32_t i = 0; i < count; i++)
         if (d->write(d, lba + i, 1, (const uint8_t *)buf + i * 512) != 0) return -LUMA_EIO;
+    return 0;
+}
+
+int diskctl_plan(uint32_t *start, uint32_t *count)
+{
+    probe();
+    if (!g_present) return -LUMA_ENODEV;
+    if (g_sectors < DISK_PART_START + DISK_PART_MIN) return -LUMA_ENOSPC;
+    *start = DISK_PART_START;
+    *count = g_sectors - DISK_PART_START;
+    return 0;
+}
+
+int diskctl_write_mbr(void)
+{
+    if (!boot_is_cd()) return -LUMA_EPERM;
+    uint32_t st, n;
+    int r = diskctl_plan(&st, &n);
+    if (r) return r;
+    static uint8_t sec[512], back[512];
+    memset(sec, 0, sizeof sec);
+    int got = iso9660_read_file("BOOT/MBR.BIN", sec, sizeof sec);
+    if (got != 512 || sec[510] != 0x55 || sec[511] != 0xAA) return -LUMA_EIO;   /* 光盘上的 MBR 必须是完整的 512 字节引导扇区 */
+    for (int i = MBR_PARTITION_TABLE_OFFSET; i < 510; i++) sec[i] = 0;            /* 只留引导代码（0..445），分区表由我们生成 */
+    mbr_build(sec, MBR_PART_TYPE_LUMA, st, n, 1);
+    block_device_t *d = ide0_block_device();
+    if (d->write(d, 0, 1, sec) != 0) return -LUMA_EIO;
+    if (d->read(d, 0, 1, back) != 0 || memcmp(sec, back, 512) != 0) return -LUMA_EIO;
     return 0;
 }

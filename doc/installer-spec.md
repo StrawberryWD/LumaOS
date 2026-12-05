@@ -19,7 +19,7 @@
 
 ```
 LBA 0          MBR：引导代码(≤446 B) + 分区表(4×16 B) + 0xAA55
-LBA 1..5       HD loader（loader.asm，非 CDBOOT 版本）
+LBA 1..4       HD loader（loader.asm，非 CDBOOT 版本，build.sh 限制 ≤ 4 扇区）；LBA 5 保留
 LBA 6..1029    kernel.bin（固定 LBA，1024 扇区保留；“固定 LBA 引导 ≠ LMFS 文件”）
 LBA 1030       安装记录扇区（魔数 "LINST1"，版本、日期、内核大小、校验和）
 LBA 1031..2047 保留
@@ -72,7 +72,9 @@ Ring 3 程序不能直接 `out` IDE 端口，新增受限系统调用（号接�
 | 35 | `DISK_INFO(idx, out)` | 返回第 idx 块磁盘：总扇区数、型号字符串、分区表摘要；idx 越界返回 -1 |
 | 36 | `DISK_READ(idx, lba, count, buf)` | 读扇区（count ≤ 128），buf 须在用户空间 |
 | 37 | `DISK_WRITE(idx, lba, count, buf)` | 写扇区；**仅当内核处于 Live 模式（`boot_is_cd()`）才允许**，否则返回 -1（EPERM） |
-| 38 | `SETUP_OP(op, arg)` | 高层操作：格式化分区(LMFS)、挂载目标为 `TGT0`、复制树、写引导区 |
+| 38 | `SETUP_OP(op, arg)` | 高层操作（Day 87 起）：`PLAN`（算分区计划）、`WRITE_MBR`（光盘 BOOT/MBR.BIN 引导代码 + 类型 0x4C Active 分区表，写后读回比对）；之后加 格式化 / 复制 / 写引导区 |
+
+光盘根上的引导素材（Day 87 起）：`BOOT/MBR.BIN`（512 B）、`BOOT/LOADER.BIN`（HD loader）、`BOOT/KERNEL.BIN`。分区计划与 MBR 内容都由内核自己算，用户态只能说“做哪一步”。
 
 约束：读写都做边界检查（`lba+count ≤ 总扇区`）；安装态（从硬盘启动）一律拒绝 `DISK_WRITE`；
 被写入的磁盘不得是当前启动盘之外的“光盘”。特权判断在内核里，不信任用户态传来的任何标志。

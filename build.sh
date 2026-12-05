@@ -1329,6 +1329,7 @@ KSZ=$(stat -c%s "$BUILD/kernel.bin" 2>/dev/null || stat -f%z "$BUILD/kernel.bin"
 if [ "$KSZ" -gt 524288 ]; then die "kernel.bin ($KSZ bytes) is larger than the CD loader's 256 x 2048-byte limit"; fi
 python3 tools/mkiso.py -o "$ISO" --volume LUMAOS --boot "$BUILD/cdboot.bin" \
     --add "BOOT/KERNEL.BIN=$BUILD/kernel.bin" --add "BOOT/LMFS.IMG=$SYSLMFS" \
+    --add "BOOT/MBR.BIN=$BUILD/mbr.bin" --add "BOOT/LOADER.BIN=$BUILD/loader.bin" \
     --add "FONTS/SYS8X8.FNT=$BUILD/sys8x8.fnt" --add "ETC/LUMAOS.CFG=resources/LUMAOS.CFG" \
     --add "ETC/FIXTURE.TXT=doc/fixture.txt" \
     --kernel-path BOOT/KERNEL.BIN --lmfs-path BOOT/LMFS.IMG || die "mkiso.py"

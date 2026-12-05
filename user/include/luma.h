@@ -75,6 +75,7 @@ typedef __builtin_va_list va_list;
 #define SYS_DISK_INFO  35
 #define SYS_DISK_READ  36
 #define SYS_DISK_WRITE 37
+#define SYS_SETUP_OP   38
 
 /* ---- 标准文件描述符 ---- */
 #define STDIN_FILENO   0
@@ -262,6 +263,10 @@ typedef struct { unsigned sectors, flags; char model[44]; unsigned ptype[4], pst
 int disk_info(int idx, luma_diskinfo_t *out);
 int disk_read(int idx, unsigned lba, unsigned count, void *buf);          /* 成功返回 count */
 int disk_write(int idx, unsigned lba, unsigned count, const void *buf);
+/* DAY87：安装器高层操作（只有 Live 模式）。SETUP_OP_PLAN：arg = unsigned[2]{起点, 扇区数}；SETUP_OP_WRITE_MBR：写引导扇区 + 分区表 */
+#define SETUP_OP_PLAN      1
+#define SETUP_OP_WRITE_MBR 2
+int setup_op(int op, void *arg);
 #define WC_BLACK 0
 #define WC_BLUE 1
 #define WC_GREEN 2

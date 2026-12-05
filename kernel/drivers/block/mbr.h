@@ -44,6 +44,7 @@
 #define MBR_PART_TYPE_FAT12      0x01  /* FAT12, CHS or LBA */
 #define MBR_PART_TYPE_FAT16      0x06  /* FAT16, CHS or LBA (>32MB) */
 #define MBR_PART_TYPE_FAT32_LBA  0x0C  /* FAT32, LBA (INT 13h extensions) */
+#define MBR_PART_TYPE_LUMA       0x4C  /* DAY87: LumaOS LMFS system partition (doc/installer-spec.md) */
 
 /* One 16-byte MBR partition-table entry, laid out exactly as it
  * appears on disk. Packed so the struct can be pointer-cast directly
@@ -70,6 +71,13 @@ typedef struct __attribute__((packed)) {
  * should treat them with suspicion).
  */
 int mbr_parse(const uint8_t sector[512], mbr_partition_entry_t out[MBR_PARTITION_COUNT]);
+
+/* DAY87 mbr_build(sector, type, start, count, active)
+ *
+ * Fills the partition table of a 512-byte MBR sector: entry 0 = {type, start, count, active?0x80:0, CHS fields
+ * computed with the usual 255-head/63-sector geometry, clamped to 1023/254/63 for big disks}, entries 1..3
+ * cleared, signature 0x55AA at 510. Bytes 0..445 (the boot code, supplied by the caller) are left alone. */
+void mbr_build(uint8_t sector[512], uint8_t type, uint32_t start, uint32_t count, int active);
 
 /* mbr_is_fat_type(type)
  *

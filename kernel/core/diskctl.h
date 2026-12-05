@@ -28,4 +28,14 @@ int diskctl_count(void);                                   /* 探测到的磁盘
 int diskctl_info(int idx, luma_diskinfo_t *out);           /* 0 / -errno（内核内部，不检查用户指针） */
 int diskctl_read (int idx, uint32_t lba, uint32_t count, void *buf);   /* 内核缓冲区；0 / -errno */
 int diskctl_write(int idx, uint32_t lba, uint32_t count, const void *buf);
+
+/* DAY87/88...: 38 SYS_SETUP_OP (op, arg)  —— 安装器的“高层操作”，都只允许 Live 模式（-EPERM），都在内核里自己算参数，不信任用户态：
+ *   SETUP_OP_PLAN      arg = 用户 u32[2]：写入 {分区起点, 分区扇区数}（起点固定 2048，大小 = 总扇区 - 2048，至少 16 MiB，否则 -ENOSPC）
+ *   SETUP_OP_WRITE_MBR 用光盘 BOOT/MBR.BIN 的引导代码 + 按 PLAN 生成的分区表（类型 0x4C、Active）写 LBA 0，并读回比对 */
+#define SETUP_OP_PLAN       1
+#define SETUP_OP_WRITE_MBR  2
+#define DISK_PART_START     2048u
+#define DISK_PART_MIN       32768u     /* 16 MiB */
+int diskctl_plan(uint32_t *start, uint32_t *count);
+int diskctl_write_mbr(void);
 #endif

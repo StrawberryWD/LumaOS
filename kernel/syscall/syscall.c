@@ -320,6 +320,22 @@ static int32_t sys_disk_read(uint32_t idx, uint32_t lba, uint32_t count, uint32_
 { (void)a5; (void)a6; return sys_disk_rw(0, idx, lba, count, ubuf); }
 static int32_t sys_disk_write(uint32_t idx, uint32_t lba, uint32_t count, uint32_t ubuf, uint32_t a5, uint32_t a6)
 { (void)a5; (void)a6; return sys_disk_rw(1, idx, lba, count, ubuf); }
+static int32_t sys_setup_op(uint32_t op, uint32_t arg, uint32_t a3, uint32_t a4, uint32_t a5, uint32_t a6)
+{
+    (void)a3; (void)a4; (void)a5; (void)a6;
+    if (!boot_is_cd()) return -LUMA_EPERM;
+    switch (op) {
+    case SETUP_OP_PLAN: {
+        uint32_t out[2];
+        if (!luma_user_range_ok(arg, sizeof out)) return -LUMA_EFAULT;
+        int r = diskctl_plan(&out[0], &out[1]);
+        if (r) return r;
+        memcpy((void *)(uintptr_t)arg, out, sizeof out);
+        return 0; }
+    case SETUP_OP_WRITE_MBR: return diskctl_write_mbr();
+    default: return -LUMA_EINVAL;
+    }
+}
 static int32_t sys_rename(uint32_t o, uint32_t n, uint32_t a3, uint32_t a4, uint32_t a5, uint32_t a6)
 { (void)a3; (void)a4; (void)a5; (void)a6; return fsops_rename((const char *)(uintptr_t)o, (const char *)(uintptr_t)n); }
 static int32_t sys_fsync(uint32_t fd, uint32_t a2, uint32_t a3, uint32_t a4, uint32_t a5, uint32_t a6)
@@ -365,6 +381,7 @@ static const syscall_fn_t syscall_table[LUMA_SYSCALL_MAX] = {
     [SYS_DISK_INFO]  = sys_disk_info,    /* DAY86 */
     [SYS_DISK_READ]  = sys_disk_read,
     [SYS_DISK_WRITE] = sys_disk_write,
+    [SYS_SETUP_OP]   = sys_setup_op,    /* DAY87 */
 };
 
 static syscall_stats_t g_stats;

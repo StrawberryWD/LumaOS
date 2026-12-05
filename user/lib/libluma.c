@@ -78,6 +78,7 @@ int sysinfo(int what, char *buf, unsigned size) { return ret_errno(luma_syscall3
 int disk_info(int idx, luma_diskinfo_t *out)                        { return ret_errno(luma_syscall3(SYS_DISK_INFO, idx, (int)out, 0)); }
 int disk_read(int idx, unsigned lba, unsigned count, void *buf)     { return ret_errno(luma_syscall4(SYS_DISK_READ, idx, (int)lba, (int)count, (int)buf)); }
 int disk_write(int idx, unsigned lba, unsigned count, const void *buf) { return ret_errno(luma_syscall4(SYS_DISK_WRITE, idx, (int)lba, (int)count, (int)buf)); }
+int setup_op(int op, void *arg) { return ret_errno(luma_syscall3(SYS_SETUP_OP, op, (int)arg, 0)); }
 unsigned clock(void)                              { return (unsigned)luma_syscall3(SYS_CLOCK, 0, 0, 0); }
 int win_event(luma_wevent_t *ev, int flags)        { return ret_errno(luma_syscall3(SYS_WIN_EVENT, (int)ev, flags, 0)); }
 
