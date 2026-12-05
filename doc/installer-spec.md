@@ -1,0 +1,99 @@
+# LumaOS 安装器规格（Installer / Setup）— Day 85
+
+目标：做一个 **Windows 95 风格的 GUI 安装向导**，它是 **用户态程序（Ring 3 的 `.sw`）**，
+从 LumaOS 安装光盘启动后，把系统 **真正写到硬盘**，拔掉光盘后能从硬盘独立启动进入 Shell 和 GUI。
+
+## 1. 两种模式
+
+| | Live 模式 | 安装态（已装好） |
+|---|---|---|
+| 启动介质 | 光盘（El Torito），`boot_is_cd()==1` | 硬盘 MBR → loader → kernel |
+| 根卷 | `RAM0`（光盘里的 LMFS.IMG 拷进内存）+ `CD0`（ISO9660） | `HD0`（硬盘上的 LMFS 分区） |
+| 写盘 | 默认不写任何硬盘；只有 Setup 可以（见 §5） | 正常读写 `HD0` |
+| 入口 | 桌面 / Dock 的 “Setup” 图标，程序 `System/SysApp/setup.sw` | 无 Setup（`boot_is_cd()==0` 时磁盘原始访问被拒绝） |
+
+内核启动时的判断：`boot_is_cd()` → Live；否则扫描 `0x80` 号盘 MBR，找到 **类型 0x4C（LumaOS LMFS）** 的分区 → 挂载为 `HD0`。
+找不到（开发用的无分区表镜像）则保持旧行为（IDE3 夹具），不影响现有测试。
+
+## 2. 目标磁盘布局（安装后）
+
+```
+LBA 0          MBR：引导代码(≤446 B) + 分区表(4×16 B) + 0xAA55
+LBA 1..5       HD loader（loader.asm，非 CDBOOT 版本）
+LBA 6..1029    kernel.bin（固定 LBA，1024 扇区保留；“固定 LBA 引导 ≠ LMFS 文件”）
+LBA 1030       安装记录扇区（魔数 "LINST1"，版本、日期、内核大小、校验和）
+LBA 1031..2047 保留
+LBA 2048..END  分区 1：类型 0x4C，Active(0x80)，LMFS 1.0 卷（doc/lmfs-spec.md）
+```
+- 分区起点固定 2048（1 MiB 对齐），大小 = 磁盘总扇区 − 2048。LMFS 卷按分区大小格式化。
+- 卷内目录骨架沿用 `doc/fs-layout.md`：`System/Sys`、`System/SysApp`、`Public/App`、`Public/Doc`，
+  另加 `System/Fonts`、`System/Etc`、`Administrator/`、`User/User_1/`（空目录，等 9.0 用户模型接管）。
+- 启动用资源：`System/Fonts/sys8x8.fnt`、`System/Etc/lumaos.cfg`（Live 下来自 `CD0:FONTS/…`、`CD0:ETC/…`，
+  安装态内核从 `HD0` 读取同样的东西）。
+
+## 3. 五个阶段
+
+每一阶段都有明确的输入、输出和失败策略。**只有第 5 阶段会改变“能不能开机”的状态。**
+
+| # | 阶段 | 输入 | 输出 | 失败回退 |
+|---|---|---|---|---|
+| 1 | 探测 Probe | IDE 0/1 通道、ATA IDENTIFY | 磁盘列表（序号、型号、容量、现有分区表摘要） | 无可用磁盘 → 向导停在“选择磁盘”页并给出提示，什么都没写 |
+| 2 | 分区 Partition | 选定磁盘、总扇区数 | 分区计划（起点 2048、大小）；此时 **只写内存里的计划**，不落盘 | 容量 < 最小值（16 MiB）→ 拒绝 |
+| 3 | 格式化 Format | 分区计划 | 分区区域内写入全新 LMFS（超级块、位图、inode 表、根目录） | 写失败 → 报错，可重试；旧 MBR 仍在，磁盘原有引导不变 |
+| 4 | 复制 Copy | 源：`RAM0` 树 + `CD0` 资源 | 目标 LMFS 内逐文件写入，**每个文件写完立刻读回比较**；进度条按字节推进 | 任一文件校验失败 → 停止，报告文件名，可重试（重新格式化后重来） |
+| 5 | 引导写入 Boot-write | 校验通过的目标卷、光盘上的 MBR/loader/kernel | 依次写 kernel（LBA 6..）→ loader（LBA 1..5）→ 安装记录（LBA 1030）→ **最后写 LBA 0（MBR+分区表，Active）** ，再整体读回比对 | MBR 之前任何一步失败 → 磁盘仍然是原样（不可能半引导）；MBR 写入后比对失败 → 报错并提示重试，光盘仍可引导修复 |
+
+### 安全原则（对应 计划.md “安装的安全性设计”）
+1. **先复制校验，后切换引导**：第 3、4 阶段只动分区区域（LBA ≥ 2048），不碰 LBA 0–2047。
+2. **最后才写 MBR**：LBA 0 的写入是唯一的高风险原子操作，排在最后一步，时间窗口最短。
+3. **失败可重试**：引导标志没切换前可无限重跑；整个安装不留下“半成品但能启动”的状态。
+4. 安装完成页明确提示 “请取出安装光盘并重启”，点击 **完成** 触发重启（`reboot` 系统调用）。
+
+## 4. GUI 向导（Windows 95 风格）
+
+用户态 `setup.sw`，使用 `WIN_OPEN/WIN_DRAW/WIN_EVENT` 画一个**固定大小的模态窗口**（灰色 #C0C0C0 底、立体按钮、蓝色标题条、左侧品牌图），页面顺序：
+
+1. **欢迎**：“欢迎使用 LumaOS 安装程序”，[下一步 >] [取消]
+2. **许可协议**：滚动文本，必须勾选 “我接受” 才能继续
+3. **选择磁盘**：列出探测到的硬盘（型号 / 容量 / 现有分区），警告“将清除该磁盘全部数据”
+4. **确认**：显示将要执行的操作摘要，[安装]（此处之前可随时 [< 上一步]/[取消]，不写盘）
+5. **安装中**：两条进度条（总体、当前阶段）+ 当前文件名 + 阶段清单（探测/分区/格式化/复制/引导）✓
+6. **完成**：成功 → “请取出安装光盘并重启” [完成]；失败 → 红色错误文本、[重试] [退出]
+
+键盘：Tab 切换焦点、Enter = 默认按钮、Esc = 取消。鼠标：按钮 hover/pressed 状态。
+
+## 5. 特权磁盘系统调用（用户态为何能写盘）
+
+Ring 3 程序不能直接 `out` IDE 端口，新增受限系统调用（号接在 `SYSINFO 34` 之后）：
+
+| 号 | 名称 | 作用 |
+|---|---|---|
+| 35 | `DISK_INFO(idx, out)` | 返回第 idx 块磁盘：总扇区数、型号字符串、分区表摘要；idx 越界返回 -1 |
+| 36 | `DISK_READ(idx, lba, count, buf)` | 读扇区（count ≤ 128），buf 须在用户空间 |
+| 37 | `DISK_WRITE(idx, lba, count, buf)` | 写扇区；**仅当内核处于 Live 模式（`boot_is_cd()`）才允许**，否则返回 -1（EPERM） |
+| 38 | `SETUP_OP(op, arg)` | 高层操作：格式化分区(LMFS)、挂载目标为 `TGT0`、复制树、写引导区 |
+
+约束：读写都做边界检查（`lba+count ≤ 总扇区`）；安装态（从硬盘启动）一律拒绝 `DISK_WRITE`；
+被写入的磁盘不得是当前启动盘之外的“光盘”。特权判断在内核里，不信任用户态传来的任何标志。
+
+## 6. 内核挂载安装态系统卷
+
+- `bootinfo`：`media==HD` 时调用 `hd_root_mount()`：读 LBA 0，校验 0xAA55，遍历 4 个分区项，选类型 0x4C 且 Active 的，
+  `lmfs_vfs_mount(&ide0, start_lba)` → `vfs_register_mount_named(…,"HD0")`。
+- 字体/配置：沿用 live.c 的加载流程，路径改为 `HD0:System/Fonts/sys8x8.fnt`、`HD0:System/Etc/lumaos.cfg`。
+- PATH 与图标沿用 `System/Sys`、`System/SysApp`、`Public/App`，只是根卷换成 `HD0`。
+
+## 7. 测试计划（QEMU）
+
+| 日 | 内容 | 验收 |
+|---|---|---|
+| 85 | 本文档 | 文档含 5 阶段/布局/syscall 表，`tests/day85i_test_installerspec.py` 校验 |
+| 86 | 磁盘探测 + DISK_INFO/READ/WRITE 受限调用 | Setup 的“选择磁盘”页能列出 QEMU 的目标盘与容量；安装态写被拒 |
+| 87 | MBR 分区表 + Active | `lmfscheck`/`fdisk -l` 看到类型 0x4C、起点 2048、Active |
+| 88 | 格式化目标分区为 LMFS | `lmfscheck --offset 2048` 通过 |
+| 89 | 复制引擎 + 进度 + 读回校验 | 目标卷与 RAM0 文件数/大小一致，`lmfscheck` 通过 |
+| 90 | 引导写入 | 只带硬盘（无光盘）启动 QEMU 到达 Shell |
+| 91 | 首次启动配置 + 完整 GUI 流程 | 光盘安装 → 重启 → 无光盘进入 GUI 桌面，`HD0` 可读写；全流程无报错 |
+
+## 8. 范围之外
+真实硬件的 SATA/NVMe、多分区/多系统引导、用户账户创建（等 Day 309～315）、网络安装。
