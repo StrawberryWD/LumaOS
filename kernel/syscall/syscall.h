@@ -299,6 +299,11 @@
 #define SYS_CLOCK      33
 /* DAY77f: 34 SYS_SYSINFO int sysinfo(int what, char *buf, size_t size)  what: 0 version, 1 info, 2 help；返回文字字节数（已截断到 size-1，结尾补 0） */
 #define SYS_SYSINFO    34
+/* DAY86: 35 SYS_DISK_INFO int disk_info(int idx, luma_diskinfo_t *out)；36 SYS_DISK_READ int disk_read(int idx, unsigned lba, unsigned count, void *buf)；
+ *        37 SYS_DISK_WRITE int disk_write(...)（只有 Live 模式允许，否则 -EPERM）。见 kernel/core/diskctl.h、doc/installer-spec.md */
+#define SYS_DISK_INFO  35
+#define SYS_DISK_READ  36
+#define SYS_DISK_WRITE 37
 #define WD_PRESENT 0   /* 把画布显示出来（重绘一帧） */
 #define WD_CLEAR   1   /* a=颜色 */
 #define WD_RECT    2   /* 实心矩形 a=x b=y c=w d=h e=颜色 */

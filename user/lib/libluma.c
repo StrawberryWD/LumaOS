@@ -75,6 +75,9 @@ int win_line(int x0, int y0, int x1, int y1, int c){ return wdraw(4, x0, y0, x1,
 int win_pixel(int x, int y, int c)                 { return wdraw(5, x, y, 0, 0, c, 0); }
 int win_text(int x, int y, int c, const char *s)   { return wdraw(6, x, y, 0, 0, c, s); }
 int sysinfo(int what, char *buf, unsigned size) { return ret_errno(luma_syscall3(SYS_SYSINFO, what, (int)buf, (int)size)); }
+int disk_info(int idx, luma_diskinfo_t *out)                        { return ret_errno(luma_syscall3(SYS_DISK_INFO, idx, (int)out, 0)); }
+int disk_read(int idx, unsigned lba, unsigned count, void *buf)     { return ret_errno(luma_syscall4(SYS_DISK_READ, idx, (int)lba, (int)count, (int)buf)); }
+int disk_write(int idx, unsigned lba, unsigned count, const void *buf) { return ret_errno(luma_syscall4(SYS_DISK_WRITE, idx, (int)lba, (int)count, (int)buf)); }
 unsigned clock(void)                              { return (unsigned)luma_syscall3(SYS_CLOCK, 0, 0, 0); }
 int win_event(luma_wevent_t *ev, int flags)        { return ret_errno(luma_syscall3(SYS_WIN_EVENT, (int)ev, flags, 0)); }
 

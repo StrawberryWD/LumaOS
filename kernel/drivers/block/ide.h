@@ -246,4 +246,7 @@ int ide_write_sectors(uint32_t lba, uint8_t count, const void *buf);
  */
 void ide_dump_info(void);
 
+/* DAY86: 安静版 IDENTIFY：model[>=41]、28 位总扇区数；成功 0，无盘 -1 */
+int ide_identify(char *model, uint32_t *sectors);
+
 #endif /* LUMA_IDE_H */

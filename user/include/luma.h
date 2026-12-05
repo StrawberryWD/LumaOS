@@ -72,6 +72,9 @@ typedef __builtin_va_list va_list;
 #define SYS_WIN_EVENT  32
 #define SYS_CLOCK      33
 #define SYS_SYSINFO    34
+#define SYS_DISK_INFO  35
+#define SYS_DISK_READ  36
+#define SYS_DISK_WRITE 37
 
 /* ---- 标准文件描述符 ---- */
 #define STDIN_FILENO   0
@@ -125,6 +128,13 @@ static inline int luma_syscall3(int nr, int a, int b, int c)
 {
     int r;
     __asm__ volatile ("int $0x80" : "=a"(r) : "a"(nr), "b"(a), "c"(b), "d"(c) : "memory");
+    return r;
+}
+
+static inline int luma_syscall4(int nr, int a, int b, int c, int d)
+{
+    int r;
+    __asm__ volatile ("int $0x80" : "=a"(r) : "a"(nr), "b"(a), "c"(b), "d"(c), "S"(d) : "memory");
     return r;
 }
 
@@ -245,6 +255,13 @@ int     mkdir(const char *path);
 #define WIN_TIMEOUT(ms) ((ms) << 8)   /* 最多等 ms 毫秒，超时返回 0 —— “轮询”：等事件的同时定时做别的事 */
 int sysinfo(int what, char *buf, unsigned size);   /* DAY77f：0 version / 1 info / 2 help 的文字 */
 unsigned clock(void);          /* DAY77e：开机以来的毫秒数（SYS_CLOCK） */
+/* DAY86：安装器用的磁盘调用（内核 diskctl.c）。disk_write 只有从安装介质（光盘）启动时才允许，否则 EPERM。 */
+typedef struct { unsigned sectors, flags; char model[44]; unsigned ptype[4], pstart[4], psize[4], pactive[4]; } luma_diskinfo_t;
+#define DISKINFO_F_PRESENT 1
+#define DISKINFO_F_MBR     2
+int disk_info(int idx, luma_diskinfo_t *out);
+int disk_read(int idx, unsigned lba, unsigned count, void *buf);          /* 成功返回 count */
+int disk_write(int idx, unsigned lba, unsigned count, const void *buf);
 #define WC_BLACK 0
 #define WC_BLUE 1
 #define WC_GREEN 2
@@ -268,6 +285,10 @@ unsigned clock(void);          /* DAY77e：开机以来的毫秒数（SYS_CLOCK�
 #define WC_TEXT 40             /* 正文颜色（随主题） */
 #define WC_TEXT2 41
 #define WC_PANEL_BORDER 44
+#define WC_SETTINGS_BG 39      /* DAY86: Material 配色（同内核主题），setup.sw 用 */
+#define WC_TOGGLE_ON 42        /* 强调色（蓝）*/
+#define WC_TOGGLE_OFF 43
+#define WC_ACCENT 46
 #define WC_HILITE 49           /* 选中行背景 */
 #define WC_HILITE_TEXT 50      /* 选中行文字 */
 typedef struct { int type, a, b, c, d; } luma_wevent_t;      /* d：MOUSE_DOWN 的连击数（1 单击/2 双击/3 三击），其余 0 */

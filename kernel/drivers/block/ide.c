@@ -377,3 +377,37 @@ void ide_dump_info(void)
     printf("[ide]  Total sectors (28-bit LBA): %u (%u MB)\n",
            total_sectors, total_sectors / 2048);
 }
+
+/* DAY86: ide_identify(model, sectors) —— 安静版 IDENTIFY（不打印），给磁盘探测（diskctl.c）用。
+ * model 至少 41 字节，去掉尾部空格；sectors = 28 位 LBA 总扇区数。成功 0，没有磁盘 / 不是 ATA 盘 -1。 */
+int ide_identify(char *model, uint32_t *sectors)
+{
+    if (ide_wait() != 0) return -1;
+    outb(ATA_REG_HDDEVSEL, ATA_HDDEVSEL_LBA);
+    outb(ATA_REG_SECCOUNT0, 0);
+    outb(ATA_REG_LBA0, 0);
+    outb(ATA_REG_LBA1, 0);
+    outb(ATA_REG_LBA2, 0);
+    outb(ATA_REG_COMMAND, ATA_CMD_IDENTIFY);
+    if (inb(ATA_REG_STATUS) == 0) return -1;
+    int ok = 0;
+    for (int i = 0; i < IDE_WAIT_TIMEOUT; i++) {
+        uint8_t st = inb(ATA_REG_STATUS);
+        if (st & ATA_SR_ERR) return -1;
+        if (!(st & ATA_SR_BSY) && (st & ATA_SR_DRQ)) { ok = 1; break; }
+        io_wait();
+    }
+    if (!ok) return -1;
+    static uint16_t ident[256];
+    insw(ATA_REG_DATA, ident, 256);
+    for (int i = 0; i < ATA_IDENT_MODEL_WORD_COUNT; i++) {
+        uint16_t w = ident[ATA_IDENT_MODEL_WORD_OFF + i];
+        model[i * 2]     = (char)(w >> 8);
+        model[i * 2 + 1] = (char)(w & 0xFF);
+    }
+    model[ATA_IDENT_MODEL_WORD_COUNT * 2] = '\0';
+    int end = ATA_IDENT_MODEL_WORD_COUNT * 2 - 1;
+    while (end >= 0 && model[end] == ' ') model[end--] = '\0';
+    *sectors = (uint32_t)ident[ATA_IDENT_SECTORS28_OFF] | ((uint32_t)ident[ATA_IDENT_SECTORS28_OFF + 1] << 16);
+    return 0;
+}

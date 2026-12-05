@@ -1,0 +1,41 @@
+/* user/programs/disks.c - DAY86: `disks.sw` —— 列出硬盘（容量、型号、MBR 分区），安装器的“探测”阶段就是它的 GUI 版。
+ *   disks                  列表
+ *   disks -r LBA           读一个扇区，显示前 16 字节和后 2 字节
+ *   disks -w LBA BYTE --force   把一个扇区填成 BYTE（只有光盘启动的 Live 模式允许，否则 EPERM；测试用） */
+#include "../include/luma.h"
+
+static unsigned num(const char *s)
+{
+    unsigned v = 0;
+    for (; *s >= '0' && *s <= '9'; s++) v = v * 10 + (unsigned)(*s - '0');
+    return v;
+}
+
+static unsigned char sec[512];
+
+int main(int argc, char **argv)
+{
+    if (argc >= 3 && !strcmp(argv[1], "-r")) {
+        int r = disk_read(0, num(argv[2]), 1, sec);
+        if (r < 0) { printf("disks: read failed (%d)\n", errno); return 1; }
+        printf("LBA %u:", num(argv[2]));
+        for (int i = 0; i < 16; i++) printf(" %02x", sec[i]);
+        printf(" ... %02x %02x\n", sec[510], sec[511]);
+        return 0;
+    }
+    if (argc >= 5 && !strcmp(argv[1], "-w") && !strcmp(argv[4], "--force")) {
+        memset(sec, (int)num(argv[3]), sizeof sec);
+        int r = disk_write(0, num(argv[2]), 1, sec);
+        if (r < 0) { printf("disks: write failed (errno %d)\n", errno); return 1; }
+        printf("wrote LBA %u\n", num(argv[2]));
+        return 0;
+    }
+    luma_diskinfo_t d;
+    if (disk_info(0, &d) < 0) { printf("No disk found.\n"); return 1; }
+    printf("Disk 0: %s, %u sectors (%u MB)\n", d.model, d.sectors, d.sectors / 2048);
+    if (!(d.flags & DISKINFO_F_MBR)) { printf("  no partition table\n"); return 0; }
+    for (int i = 0; i < 4; i++)
+        if (d.ptype[i])
+            printf("  part %d: type 0x%02x start %u size %u%s\n", i + 1, d.ptype[i], d.pstart[i], d.psize[i], d.pactive[i] ? " active" : "");
+    return 0;
+}

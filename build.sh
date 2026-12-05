@@ -525,6 +525,7 @@ cc_compile kernel/fs/fat/fat32_vfs.c    fat32_vfs
 cc_compile kernel/core/errno.c          errno           # DAY70
 cc_compile kernel/core/acpi.c           acpi            # DAY70+ ACPI poweroff
 cc_compile kernel/core/sysinfo.c        sysinfo         # DAY77f
+cc_compile kernel/core/diskctl.c        diskctl         # DAY86
 cc_compile kernel/core/clock.c          clock           # DAY72+ ms time base
 cc_compile kernel/syscall/fd.c          fd              # DAY74 fd table
 cc_compile kernel/syscall/fsops.c       fsops           # DAY75 readdir/stat/getcwd
@@ -646,7 +647,7 @@ $LD -m elf_i386 -Ttext "$KERNEL_BASE" -Tbss "$KERNEL_BSS" \
     "$BUILD/fat16_vfs.o" \
     "$BUILD/fat_vfs.o" \
     "$BUILD/fat32_vfs.o" \
-    "$BUILD/errno.o" "$BUILD/acpi.o" "$BUILD/clock.o" "$BUILD/sysinfo.o" "$BUILD/fd.o" "$BUILD/fsops.o" "$BUILD/envcall.o" "$BUILD/env.o" "$BUILD/userwin.o" "$BUILD/proc.o" "$BUILD/stdin.o" "$BUILD/fat_cache.o" "$BUILD/vfs_ops.o" \
+    "$BUILD/errno.o" "$BUILD/acpi.o" "$BUILD/clock.o" "$BUILD/sysinfo.o" "$BUILD/diskctl.o" "$BUILD/fd.o" "$BUILD/fsops.o" "$BUILD/envcall.o" "$BUILD/env.o" "$BUILD/userwin.o" "$BUILD/proc.o" "$BUILD/stdin.o" "$BUILD/fat_cache.o" "$BUILD/vfs_ops.o" \
     "$BUILD/lmfs.o" \
     "$BUILD/lmfs_vfs.o" \
     "$BUILD/window1.o" "$BUILD/window2.o" \
@@ -1177,8 +1178,8 @@ fi
 # shell 的 PATH、run、execv 都按这几个目录找程序（见 kernel/env/env.c 的默认 PATH），所以 `run hello.sw` / 直接敲 `ls` 不变。
 prog_dir() {
     case "$1" in
-        ls|cat|cp|rename|rm|mkdir|rmdir|create|echo|head|wc) echo "System/Sys" ;;
-        explorer|textpad|help|version|info) echo "System/SysApp" ;;
+        ls|cat|cp|rename|rm|mkdir|rmdir|create|echo|head|wc|disks) echo "System/Sys" ;;
+        explorer|textpad|help|version|info|setup) echo "System/SysApp" ;;
         *) echo "Public/App" ;;
     esac
 }

@@ -1,0 +1,369 @@
+/* user/programs/setup.c - DAY86: `setup.sw` —— LumaOS 安装向导（Windows 95 风格，用户态 GUI 程序）。
+ * 设计见 doc/installer-spec.md：欢迎 -> 许可协议 -> 选择磁盘 -> 确认 -> 安装中 -> 完成。
+ * 只用窗口 API（win_*）和磁盘系统调用（disk_*），没有任何内核特权：写盘权限由内核按“是否从光盘启动”判断。
+ *   setup.sw [--log FILE]   --log：把页面切换、选择写进 FILE（测试用，每行一条） */
+#include "../include/luma.h"
+
+#define W 480
+#define H 330
+#define BANNER_W 120
+#define BTN_W 75
+#define BTN_H 23
+#define BTN_Y (H - 32)
+
+enum { P_WELCOME, P_LICENSE, P_DISK, P_CONFIRM, P_PROGRESS, P_DONE, P_COUNT };
+static const char *page_title[P_COUNT] = {
+    "Welcome to LumaOS Setup", "License Agreement", "Select the target disk",
+    "Ready to install", "Installing LumaOS", "Setup is complete"
+};
+
+static FILE *g_log;
+static int g_page = P_WELCOME;
+static int g_accept;                 /* 许可协议：已勾选 */
+static int g_license_top;            /* 许可协议滚动位置（行） */
+static int g_confirm_exit;           /* “退出安装程序？”确认框 */
+static int g_quit;
+static int g_disk = -1;              /* 选中的磁盘（-1 = 没有） */
+static luma_diskinfo_t g_di;
+static int g_have_disk;
+static int g_press = -1;             /* 正被按住的按钮 */
+
+typedef struct { int x, y, w, h; const char *label; int enabled; } btn_t;
+enum { B_BACK, B_NEXT, B_CANCEL, B_YES, B_NO, B_RESCAN, B_COUNT };
+static btn_t g_btn[B_COUNT];
+
+static void logf(const char *what, int a)
+{
+    if (g_log) { fprintf(g_log, "%s %d\n", what, a); fflush(g_log); }
+}
+
+/* ---- Material 画法：圆角、扁平、强调色（和系统其余部分一致；流程仍是 Windows 95 式向导） ---- */
+#define C_BG     WC_WIN_BODY
+#define C_TEXT   WC_TEXT
+#define C_TEXT2  WC_TEXT2
+#define C_LINE   WC_PANEL_BORDER
+#define C_ACC    WC_ACCENT
+#define C_ACCDK  WC_BLUE
+#define C_OFF    WC_TOGGLE_OFF
+static void rrect(int x, int y, int w, int h, int c)          /* 半径约 3 的圆角实心矩形 */
+{
+    win_rect(x + 3, y, w - 6, h, c);
+    win_rect(x + 1, y + 1, w - 2, h - 2, c);
+    win_rect(x, y + 3, w, h - 6, c);
+}
+static void rframe(int x, int y, int w, int h, int line, int fill)   /* 圆角描边 + 填充 */
+{
+    rrect(x, y, w, h, line);
+    rrect(x + 1, y + 1, w - 2, h - 2, fill);
+}
+static void bold(int x, int y, int c, const char *s) { win_text(x, y, c, s); win_text(x + 1, y, c, s); }
+static void draw_btn(int id)
+{
+    btn_t *b = &g_btn[id];
+    if (!b->w) return;
+    int primary = (id == B_NEXT || id == B_YES);
+    int pressed = (g_press == id) && b->enabled;
+    int tw = (int)strlen(b->label) * 8;
+    int tx = b->x + (b->w - tw) / 2, ty = b->y + (b->h - 8) / 2;
+    if (!b->enabled) {
+        rrect(b->x, b->y, b->w, b->h, WC_TOGGLE_OFF);
+        win_text(tx, ty, C_BG, b->label);
+    } else if (primary) {
+        rrect(b->x + 1, b->y + 2, b->w - 2, b->h - 1, C_LINE);          /* 阴影 */
+        rrect(b->x, b->y, b->w, b->h - 1 + (pressed ? 0 : 0), pressed ? C_ACCDK : C_ACC);
+        win_text(tx, ty, WC_WHITE, b->label);
+    } else {
+        rframe(b->x, b->y, b->w, b->h, pressed ? C_ACC : C_LINE, pressed ? C_LINE : C_BG);
+        win_text(tx, ty, C_ACC, b->label);
+    }
+}
+static void set_btn(int id, int x, int y, int w, const char *label, int en)
+{
+    g_btn[id].x = x; g_btn[id].y = y; g_btn[id].w = w; g_btn[id].h = BTN_H; g_btn[id].label = label; g_btn[id].enabled = en;
+}
+
+/* 文字折行：在 x 起、最多 cols 个字符宽，行距 11，返回用掉的行数 */
+static int para(int x, int y, int cols, int color, const char *s)
+{
+    int lines = 0;
+    char line[80];
+    while (*s) {
+        int n = 0, last_sp = -1;
+        while (s[n] && s[n] != '\n' && n < cols) { if (s[n] == ' ') last_sp = n; n++; }
+        if (s[n] && s[n] != '\n' && last_sp > 0) n = last_sp;
+        memcpy(line, s, (size_t)n); line[n] = 0;
+        win_text(x, y + lines * 11, color, line);
+        lines++;
+        s += n;
+        if (*s == ' ' || *s == '\n') s++;
+    }
+    return lines;
+}
+
+static const char *license_text =
+    "LUMAOS END USER LICENSE AGREEMENT\n"
+    "\n"
+    "LumaOS is a hobby operating system written from scratch. It is provided \"as is\", without warranty of any kind.\n"
+    "\n"
+    "1. You may use, copy and modify LumaOS for any purpose.\n"
+    "\n"
+    "2. Setup will ERASE the partition table of the disk you choose and create a new LumaOS system partition. Back up your data first.\n"
+    "\n"
+    "3. The authors are not liable for any data loss or damage caused by the use of this software.\n"
+    "\n"
+    "4. By clicking \"I accept\" you confirm that you have read and agree to these terms.\n";
+#define LIC_COLS 38
+#define LIC_ROWS 12
+static int lic_lines(char out[][80], int max)
+{
+    int n = 0;
+    const char *s = license_text;
+    while (*s && n < max) {
+        int k = 0, last_sp = -1;
+        while (s[k] && s[k] != '\n' && k < LIC_COLS) { if (s[k] == ' ') last_sp = k; k++; }
+        if (s[k] && s[k] != '\n' && last_sp > 0) k = last_sp;
+        memcpy(out[n], s, (size_t)k); out[n][k] = 0; n++;
+        s += k;
+        if (*s == ' ' || *s == '\n') s++;
+    }
+    return n;
+}
+
+static void probe_disks(void)
+{
+    g_have_disk = (disk_info(0, &g_di) == 0);
+    g_disk = g_have_disk ? 0 : -1;
+    logf("disks", g_have_disk);
+}
+
+static void draw_content(void)
+{
+    int cx = BANNER_W + 14, cw = W - BANNER_W - 28;
+    char buf[160];
+    bold(cx, 14, C_TEXT, page_title[g_page]);
+    win_rect(cx, 28, cw, 1, C_LINE);
+    switch (g_page) {
+    case P_WELCOME:
+        para(cx, 40, 40, C_TEXT,
+             "This wizard installs LumaOS 5.0 on your hard disk.\n\n"
+             "Setup will partition and format the disk you choose, copy the system files and make the disk bootable, so that LumaOS starts without this CD.\n\n"
+             "It is recommended that you close all other programs before you continue.\n\n"
+             "Click Next to continue, or Cancel to leave Setup.");
+        break;
+    case P_LICENSE: {
+        static char L[40][80];
+        int n = lic_lines(L, 40);
+        int maxtop = n > LIC_ROWS ? n - LIC_ROWS : 0;
+        if (g_license_top > maxtop) g_license_top = maxtop;
+        if (g_license_top < 0) g_license_top = 0;
+        rframe(cx, 36, cw, LIC_ROWS * 11 + 8, C_LINE, WC_WHITE);
+        for (int i = 0; i < LIC_ROWS && g_license_top + i < n; i++) win_text(cx + 6, 40 + i * 11, C_TEXT, L[g_license_top + i]);
+        if (maxtop) {                                    /* 滚动条滑块 */
+            int th = (LIC_ROWS * 11 + 8) - 4;
+            int sh = th * LIC_ROWS / n, sy = 38 + (th - sh) * g_license_top / maxtop;
+            rrect(cx + cw - 8, sy, 4, sh, C_OFF);
+        }
+        int by = 36 + LIC_ROWS * 11 + 20;
+        if (g_accept) {
+            rrect(cx, by, 14, 14, C_ACC);
+            win_line(cx + 3, by + 7, cx + 6, by + 10, WC_WHITE); win_line(cx + 6, by + 10, cx + 11, by + 4, WC_WHITE);
+            win_line(cx + 3, by + 8, cx + 6, by + 11, WC_WHITE); win_line(cx + 6, by + 11, cx + 11, by + 5, WC_WHITE);
+        } else rframe(cx, by, 14, 14, C_TEXT2, WC_WHITE);
+        win_text(cx + 20, by + 3, C_TEXT, "I accept the terms of the agreement");
+        break; }
+    case P_DISK:
+        para(cx, 36, 40, C_TEXT, "Choose the hard disk where LumaOS will be installed.");
+        rframe(cx, 62, cw, 78, C_LINE, WC_WHITE);
+        if (g_have_disk) {
+            rrect(cx + 3, 65, cw - 6, 16, C_ACC);
+            snprintf(buf, sizeof buf, "Disk 0: %.34s", g_di.model);
+            win_text(cx + 9, 69, WC_WHITE, buf);
+            snprintf(buf, sizeof buf, "Capacity: %u MB (%u sectors)", g_di.sectors / 2048, g_di.sectors);
+            win_text(cx + 6, 84, C_TEXT, buf);
+            if (g_di.flags & DISKINFO_F_MBR) {
+                int np = 0;
+                for (int i = 0; i < 4; i++) if (g_di.ptype[i]) {
+                    snprintf(buf, sizeof buf, "Partition %d: type 0x%02x, %u MB%s", i + 1, g_di.ptype[i], g_di.psize[i] / 2048, g_di.pactive[i] ? ", active" : "");
+                    win_text(cx + 6, 96 + np * 11, C_TEXT, buf); np++;
+                }
+                if (!np) win_text(cx + 6, 96, C_TEXT, "Partition table is empty");
+            } else win_text(cx + 6, 96, C_TEXT, "No partition table (blank disk)");
+        } else {
+            win_text(cx + 6, 70, WC_RED, "No hard disk was found.");
+            para(cx + 6, 84, 38, C_TEXT, "Attach an IDE disk to the machine and click Rescan.");
+        }
+        para(cx, 152, 40, WC_RED, "WARNING: everything on the selected disk will be erased.");
+        break;
+    case P_CONFIRM:
+        para(cx, 40, 40, C_TEXT, "Setup is ready to install LumaOS 5.0.\n\nClick Install to begin. Setup will:");
+        win_text(cx + 8, 76,  C_TEXT, "1. create a LumaOS partition");
+        win_text(cx + 8, 87,  C_TEXT, "2. format it (LMFS)");
+        win_text(cx + 8, 98,  C_TEXT, "3. copy the system files");
+        win_text(cx + 8, 109, C_TEXT, "4. make the disk bootable");
+        snprintf(buf, sizeof buf, "Target: Disk 0, %.20s, %u MB.", g_di.model, g_di.sectors / 2048);
+        para(cx, 130, 40, C_TEXT, buf);
+        para(cx, 152, 40, WC_RED, "All data on this disk will be lost. Click Back to change your choice.");
+        break;
+    case P_PROGRESS:
+        para(cx, 40, 40, C_TEXT, "Please wait while Setup installs LumaOS.");
+        para(cx, 80, 40, C_TEXT2, "(The installation engine is added in the next steps of the roadmap.)");
+        break;
+    case P_DONE:
+        para(cx, 40, 40, C_TEXT, "LumaOS has been installed on your hard disk.\n\nRemove the installation CD, then click Finish to restart the computer.");
+        break;
+    }
+}
+
+static void layout(void)
+{
+    int bx = W - 3 * BTN_W - 8 * 3 - 4;
+    for (int i = 0; i < B_COUNT; i++) g_btn[i].w = 0;
+    int can_next = 1;
+    const char *next = "Next >";
+    switch (g_page) {
+    case P_LICENSE: can_next = g_accept; break;
+    case P_DISK:    can_next = g_have_disk; break;
+    case P_CONFIRM: next = "Install"; break;
+    case P_DONE:    next = "Finish"; break;
+    }
+    if (g_page == P_PROGRESS) { set_btn(B_CANCEL, W - BTN_W - 12, BTN_Y, BTN_W, "Cancel", 1); }
+    else if (g_page == P_DONE) { set_btn(B_NEXT, W - BTN_W - 12, BTN_Y, BTN_W, next, 1); }
+    else {
+        set_btn(B_BACK, bx, BTN_Y, BTN_W, "< Back", g_page > P_WELCOME);
+        set_btn(B_NEXT, bx + BTN_W + 3, BTN_Y, BTN_W, next, can_next);
+        set_btn(B_CANCEL, bx + 2 * BTN_W + 3 + 12, BTN_Y, BTN_W, "Cancel", 1);
+    }
+    if (g_page == P_DISK) set_btn(B_RESCAN, BANNER_W + 14, 172, BTN_W, "Rescan", 1);
+    if (g_confirm_exit) {
+        set_btn(B_YES, W / 2 - BTN_W - 6, 178, BTN_W, "Yes", 1);
+        set_btn(B_NO,  W / 2 + 6, 178, BTN_W, "No", 1);
+    }
+}
+
+static void draw_banner(void)
+{
+    win_rect(0, 0, BANNER_W, H - 42, C_ACC);
+    bold(14, 20, WC_WHITE, "LumaOS");
+    win_text(14, 34, WC_WHITE, "Setup 5.0");
+    win_rect(14, 50, 92, 1, WC_WHITE);
+    static const char *steps[] = { "Welcome", "License", "Disk", "Confirm", "Install", "Finish" };
+    for (int i = 0; i < P_COUNT; i++) {
+        int y = 74 + i * 20, cur = (i == g_page);
+        if (i < g_page) {                                   /* 完成：白圆 + 蓝色对勾 */
+            rrect(12, y - 2, 12, 12, WC_WHITE);
+            win_line(14, y + 3, 16, y + 5, C_ACC); win_line(16, y + 5, 21, y, C_ACC);
+        } else if (cur) rrect(12, y - 2, 12, 12, WC_WHITE), rrect(15, y + 1, 6, 6, C_ACC);
+        else rframe(12, y - 2, 12, 12, WC_WHITE, C_ACC);
+        if (cur) bold(32, y, WC_WHITE, steps[i]); else win_text(32, y, WC_WHITE, steps[i]);
+    }
+}
+
+static void redraw(void)
+{
+    layout();
+    win_clear(C_BG);
+    draw_banner();
+    draw_content();
+    win_rect(BANNER_W, H - 42, W - BANNER_W, 1, C_LINE);
+    for (int i = B_BACK; i <= B_RESCAN; i++) if (i != B_YES && i != B_NO) draw_btn(i);
+    if (g_confirm_exit) {                                /* 模态确认框 */
+        int bw = 260, bh = 90, bx = (W - bw) / 2, by = 128;
+        rrect(bx - 2, by, bw + 4, bh + 4, C_TEXT2);
+        rrect(bx, by, bw, bh, WC_WHITE);
+        bold(bx + 14, by + 12, C_TEXT, "Exit Setup");
+        win_text(bx + 14, by + 30, C_TEXT2, "Setup is not complete.");
+        win_text(bx + 14, by + 41, C_TEXT2, "Exit without installing LumaOS?");
+        draw_btn(B_YES); draw_btn(B_NO);
+    }
+    win_present();
+}
+
+static void goto_page(int p)
+{
+    g_page = p;
+    g_press = -1;
+    logf("page", p);
+}
+
+static void press_btn(int id)
+{
+    switch (id) {
+    case B_BACK:   if (g_page > P_WELCOME) goto_page(g_page - 1); break;
+    case B_NEXT:
+        if (g_page == P_DONE) { logf("finish", 1); g_quit = 1; }
+        else if (g_page == P_CONFIRM) goto_page(P_PROGRESS);
+        else goto_page(g_page + 1);
+        break;
+    case B_CANCEL: g_confirm_exit = 1; logf("confirm_exit", 1); break;
+    case B_YES:    logf("exit", 1); g_quit = 1; break;
+    case B_NO:     g_confirm_exit = 0; logf("confirm_exit", 0); break;
+    case B_RESCAN: probe_disks(); break;
+    }
+}
+
+static int hit(int id, int x, int y)
+{
+    btn_t *b = &g_btn[id];
+    return b->w && b->enabled && x >= b->x && x < b->x + b->w && y >= b->y && y < b->y + b->h;
+}
+
+static void key(int k)
+{
+    if (g_confirm_exit) {
+        if (k == 'y' || k == 'Y' || k == '\r' || k == '\n') press_btn(B_YES);
+        else if (k == 27 || k == 'n' || k == 'N') press_btn(B_NO);
+        return;
+    }
+    if (k == 27) { press_btn(B_CANCEL); return; }
+    if (k == '\r' || k == '\n') {
+        if (g_btn[B_NEXT].w && g_btn[B_NEXT].enabled) press_btn(B_NEXT);
+        return;
+    }
+    if (g_page == P_LICENSE) {
+        if (k == ' ') { g_accept = !g_accept; logf("accept", g_accept); }
+        else if (k == KEY_UP)   g_license_top--;
+        else if (k == KEY_DOWN) g_license_top++;
+    }
+}
+
+int main(int argc, char **argv)
+{
+    for (int i = 1; i + 1 < argc; i++)
+        if (!strcmp(argv[i], "--log")) g_log = fopen(argv[i + 1], "w");
+    int w = W, h = H;
+    if (win_open("LumaOS Setup", &w, &h) != 0) {
+        dprintf(STDERR_FILENO, "setup: needs the GUI (%s)\n", strerror(errno));
+        return 1;
+    }
+    probe_disks();
+    logf("page", g_page);
+    redraw();
+    luma_wevent_t ev;
+    while (!g_quit && win_event(&ev, WIN_TIMEOUT(100)) >= 0) {
+        if (ev.type == WE_CLOSE) { if (!g_confirm_exit) { g_confirm_exit = 1; logf("confirm_exit", 1); } }
+        else if (ev.type == WE_KEY) key(ev.a);
+        else if (ev.type == WE_WHEEL && g_page == P_LICENSE && !g_confirm_exit) g_license_top -= ev.c * 2;
+        else if (ev.type == WE_MOUSE_DOWN && ev.c == 1) {
+            layout();
+            g_press = -1;
+            for (int i = 0; i < B_COUNT; i++) {
+                int modal_ok = !g_confirm_exit || i == B_YES || i == B_NO;
+                if (modal_ok && hit(i, ev.a, ev.b)) { g_press = i; break; }
+            }
+            if (g_press < 0 && g_page == P_LICENSE && !g_confirm_exit) {
+                int cx = BANNER_W + 14, by = 36 + LIC_ROWS * 11 + 20;
+                if (ev.a >= cx && ev.a < cx + 260 && ev.b >= by - 2 && ev.b < by + 16) { g_accept = !g_accept; logf("accept", g_accept); }
+            }
+        } else if (ev.type == WE_MOUSE_UP) {
+            int p = g_press;
+            g_press = -1;
+            if (p >= 0 && hit(p, ev.a, ev.b)) press_btn(p);
+        } else if (ev.type == WE_MOUSE_MOVE) {
+            if (g_press >= 0 && !(ev.c & 1)) g_press = -1;
+        }
+        if (!g_quit) redraw();
+    }
+    win_close();
+    if (g_log) fclose(g_log);
+    return 0;
+}

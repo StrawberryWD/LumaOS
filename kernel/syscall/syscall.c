@@ -18,6 +18,9 @@
 #include "../gui/userwin.h"
 #include "stdin.h"
 #include "../core/sysinfo.h"
+#include "../core/diskctl.h"
+#include "../core/bootinfo.h"
+#include "../core/errno.h"
 #include "../exec/elf_exec.h"
 #include "../proc/proc.h"
 #include "../exec/elf.h"
@@ -284,6 +287,39 @@ static int32_t sys_sysinfo(uint32_t what, uint32_t ubuf, uint32_t size, uint32_t
     memcpy((void *)(uintptr_t)ubuf, tmp, (size_t)n + 1);
     return n;
 }
+
+/* DAY86: 磁盘调用（安装器用）。大块数据按 16 个扇区一份经内核缓冲区中转。 */
+static int32_t sys_disk_info(uint32_t idx, uint32_t ubuf, uint32_t a3, uint32_t a4, uint32_t a5, uint32_t a6)
+{
+    (void)a3; (void)a4; (void)a5; (void)a6;
+    static luma_diskinfo_t di;
+    if (!luma_user_range_ok(ubuf, sizeof di)) return -LUMA_EFAULT;
+    int r = diskctl_info((int)idx, &di);
+    if (r) return r;
+    memcpy((void *)(uintptr_t)ubuf, &di, sizeof di);
+    return 0;
+}
+static int32_t sys_disk_rw(int wr, uint32_t idx, uint32_t lba, uint32_t count, uint32_t ubuf)
+{
+    static uint8_t tmp[16 * 512];
+    if (wr && !boot_is_cd()) return -LUMA_EPERM;
+    if (count == 0 || count > DISK_MAX_COUNT) return -LUMA_EINVAL;
+    if (!luma_user_range_ok(ubuf, count * 512)) return -LUMA_EFAULT;
+    for (uint32_t done = 0; done < count; ) {
+        uint32_t n = count - done > 16 ? 16 : count - done;
+        uint8_t *u = (uint8_t *)(uintptr_t)ubuf + done * 512;
+        int r;
+        if (wr) { memcpy(tmp, u, n * 512); r = diskctl_write((int)idx, lba + done, n, tmp); }
+        else    { r = diskctl_read((int)idx, lba + done, n, tmp); if (r == 0) memcpy(u, tmp, n * 512); }
+        if (r) return r;
+        done += n;
+    }
+    return (int32_t)count;
+}
+static int32_t sys_disk_read(uint32_t idx, uint32_t lba, uint32_t count, uint32_t ubuf, uint32_t a5, uint32_t a6)
+{ (void)a5; (void)a6; return sys_disk_rw(0, idx, lba, count, ubuf); }
+static int32_t sys_disk_write(uint32_t idx, uint32_t lba, uint32_t count, uint32_t ubuf, uint32_t a5, uint32_t a6)
+{ (void)a5; (void)a6; return sys_disk_rw(1, idx, lba, count, ubuf); }
 static int32_t sys_rename(uint32_t o, uint32_t n, uint32_t a3, uint32_t a4, uint32_t a5, uint32_t a6)
 { (void)a3; (void)a4; (void)a5; (void)a6; return fsops_rename((const char *)(uintptr_t)o, (const char *)(uintptr_t)n); }
 static int32_t sys_fsync(uint32_t fd, uint32_t a2, uint32_t a3, uint32_t a4, uint32_t a5, uint32_t a6)
@@ -326,6 +362,9 @@ static const syscall_fn_t syscall_table[LUMA_SYSCALL_MAX] = {
     [SYS_WIN_EVENT] = sys_win_event,
     [SYS_CLOCK]     = sys_clock,
     [SYS_SYSINFO]   = sys_sysinfo,   /* DAY77f */
+    [SYS_DISK_INFO]  = sys_disk_info,    /* DAY86 */
+    [SYS_DISK_READ]  = sys_disk_read,
+    [SYS_DISK_WRITE] = sys_disk_write,
 };
 
 static syscall_stats_t g_stats;

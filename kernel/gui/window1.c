@@ -127,6 +127,7 @@
  */
 
 #include "../core/kernel.h"
+#include "../core/bootinfo.h"
 #include "gui.h"
 #include "../proc/proc.h"
 #include "../mm/aspace.h"
@@ -663,7 +664,7 @@ static void gui_draw_app_icon(int kind, int x, int y, int s)
 /* ===== popup menus (macOS-style, table driven) ===== */
 enum {
     A_NONE = 0, A_ABOUT, A_SETTINGS, A_SHUTDOWN, A_REBOOT, A_NEWTERM,
-    A_CLOSEWIN, A_MINWIN, A_ZOOMWIN, A_HELP, A_VERSION
+    A_CLOSEWIN, A_MINWIN, A_ZOOMWIN, A_HELP, A_VERSION, A_SETUP
 };
 typedef struct { const char *label; int act; } mitem_t;      /* label "-" = separator */
 
@@ -675,6 +676,10 @@ typedef struct { const char *label; int act; } mitem_t;      /* label "-" = sepa
 
 static const mitem_t menu_logo[]  = { {"About LumaOS", A_ABOUT}, {"System Settings", A_SETTINGS},
                                       {"-", 0}, {"Shut Down", A_SHUTDOWN}, {"Restart", A_REBOOT} };
+/* DAY86: only when booted from the install medium (Live mode): launch the Setup wizard (setup.sw, doc/installer-spec.md) */
+static const mitem_t menu_logo_live[] = { {"About LumaOS", A_ABOUT}, {"System Settings", A_SETTINGS},
+                                      {"Install LumaOS...", A_SETUP},
+                                      {"-", 0}, {"Shut Down", A_SHUTDOWN}, {"Restart", A_REBOOT} };
 static const mitem_t menu_app[]   = { {"New Terminal", A_NEWTERM}, {"-", 0}, {"Minimize", A_MINWIN},
                                       {"Zoom", A_ZOOMWIN}, {"Close Window", A_CLOSEWIN} };
 static const mitem_t menu_help[]  = { {"Help", A_HELP}, {"Version", A_VERSION} };
@@ -682,7 +687,7 @@ static const mitem_t menu_help[]  = { {"Help", A_HELP}, {"Version", A_VERSION} }
 static const mitem_t *menu_items(int m, int *n)
 {
     switch (m) {
-    case MENU_LOGO:  *n = 5; return menu_logo;
+    case MENU_LOGO:  if (boot_is_cd()) { *n = 6; return menu_logo_live; } *n = 5; return menu_logo;
     case MENU_APP:   *n = 5; return menu_app;
     default:         *n = 2; return menu_help;
     }
@@ -2491,6 +2496,7 @@ static void gui_menu_action(int act)
 {
     switch (act) {
     case A_ABOUT:     gui_toggle_program("About LumaOS", "info"); break;
+    case A_SETUP:     gui_toggle_program("LumaOS Setup", "setup"); break;
     case A_SETTINGS:  gui_menu_open_window(WIN_SETTINGS); break;
     case A_SHUTDOWN:  sys_shutdown(); break;
     case A_REBOOT:    sys_reboot();   break;
