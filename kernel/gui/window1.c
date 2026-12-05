@@ -871,6 +871,12 @@ static int dock_hover_item(int x, int y)
     return -1;
 }
 
+/* DAY85b: Explorer / Textpad / About 是用户窗口，但在 Dock 里有自己的图标：Dock 图标显示它们的状态（运行标记 / 最小化变暗 / 焦点底色），
+ * 最小化就收进 Dock（不再变成桌面底部的小标签）；没有 Dock 图标的用户窗口（help / version / 示例程序）仍用底部小标签。 */
+static const char *dock_uw_title(int win_id);                               /* DOCK_ACT_* -> 窗口标题前缀，其它 NULL */
+static int  uw_dock_state(const char *title, int *minimized, int *focused); /* 1 = 有这个窗口 */
+static int  uw_has_dock_icon(const char *title);
+
 void gui_draw_dock(void)
 {
     if (g_dock_pos == DOCK_HIDDEN) return;
@@ -888,6 +894,9 @@ void gui_draw_dock(void)
         int open      = (wid >= 0 && (windows[wid].flags & WIN_VISIBLE));
         int minimized = (wid >= 0 && (windows[wid].flags & WIN_MINIMIZED));
         int focused   = (wid >= 0 && wid == active_window && open && !minimized);
+        {   const char *ut = dock_uw_title(wid);                          /* DAY85b: 用户窗口的状态 */
+            if (ut) { int um = 0, uf = 0; open = uw_dock_state(ut, &um, &uf); minimized = open && um; focused = open && uf; }
+        }
 
         if (focused)
             gui_round_rect(d->x - 4, d->y - 4, DOCK_ICON_SZ + 8, DOCK_ICON_SZ + 8, 14, COL_DOCK_HILITE);   /* active pill */
@@ -906,7 +915,14 @@ void gui_draw_dock(void)
         }
     }
 
-    /* tooltip for the hovered icon: on the desktop side of the icon */
+}
+
+/* DAY85b: Dock 的悬停提示单独画，在所有窗口（内置 + 用户）之后——否则会被盖在窗口下面 */
+static void gui_draw_dock_tooltip(void)
+{
+    if (g_dock_pos == DOCK_HIDDEN) return;
+    int dx, dy, dw, dh; dock_rect(&dx, &dy, &dw, &dh);
+    int hov = dock_hover_item(mouse_x, mouse_y);
     if (hov >= 0) {
         dock_item_t *d = &dock_items[hov];
         int tw = (int)strlen(d->label) * 8 + 12;
@@ -2002,13 +2018,42 @@ void gui_uwin_close(int id)
 
 int gui_uwin_take_close(int id) { int r = uw[id].close_req; uw[id].close_req = 0; return r; }
 
+static const char *dock_uw_title(int win_id)
+{
+    if (win_id == DOCK_ACT_FILES) return "Explorer";
+    if (win_id == DOCK_ACT_TEXT)  return "Textpad";
+    if (win_id == DOCK_ACT_INFO)  return "About LumaOS";
+    return (const char *)0;
+}
+static int uw_has_dock_icon(const char *title)
+{
+    static const int acts[3] = { DOCK_ACT_FILES, DOCK_ACT_TEXT, DOCK_ACT_INFO };
+    for (int i = 0; i < 3; i++) { const char *t = dock_uw_title(acts[i]); if (strncmp(title, t, strlen(t)) == 0) return 1; }
+    return 0;
+}
+static int uw_dock_state(const char *title, int *minimized, int *focused)
+{
+    int found = 0, fid = gui_uwin_focus();
+    size_t n = strlen(title);
+    *minimized = 0; *focused = 0;
+    for (int i = 0; i < UW_MAX; i++) {
+        if (!uw[i].used || strncmp(uw[i].title, title, n) != 0) continue;
+        found = 1;
+        if (!uw[i].min) *minimized = 0; else if (!*focused) *minimized = 1;
+        if (i == fid) { *focused = 1; *minimized = 0; }
+    }
+    return found;
+}
+/* 最小化的窗口要不要在桌面底部画小标签：有 Dock 图标的不画（它们收进 Dock） */
+static int uw_chip_shown(int id) { return uw[id].used && uw[id].min && !uw_has_dock_icon(uw[id].title); }
+
 static void uw_chip_rect(int id, int *x, int *y, int *w, int *h)
 {
     int n = (int)strlen(uw[id].title);
     if (n > 14) n = 14;
     int xx = DESK_X + 8;
     for (int i = 0; i < id; i++) {                 /* 前面已最小化的窗口的标签占掉的宽度 */
-        if (uw[i].used && uw[i].min) {
+        if (uw_chip_shown(i)) {
             int m = (int)strlen(uw[i].title); if (m > 14) m = 14;
             xx += m * 8 + 28 + 6;
         }
@@ -2057,7 +2102,7 @@ static int uw_mouse(int x, int y, int left, int click)
     if (y < MENUBAR_H || popup_menu || dock_contains(x, y)) return 0;   /* 顶栏、菜单、Dock 在窗口之上 */
     if (click) {
         for (int id = 0; id < UW_MAX; id++) {
-            if (!uw[id].used || !uw[id].min) continue;
+            if (!uw_chip_shown(id)) continue;
             int cx, cy, cw, ch; uw_chip_rect(id, &cx, &cy, &cw, &ch);
             if (x >= cx && x < cx + cw && y >= cy && y < cy + ch) {
                 uw[id].min = 0; uw_raise_focus(id);
@@ -2082,7 +2127,7 @@ static int uw_mouse(int x, int y, int left, int click)
             int b = chrome_button_at(x, y, u->x, u->y, u->w);
             if (b == 1)      u->close_req = 1;
             else if (b == 2) uw_toggle_max(id);
-            else if (b == 3) { u->min = 1; g_terminal.redraw_needed = 1; }
+            else if (b == 3) { u->min = 1; gui_focus_topmost(); g_terminal.redraw_needed = 1; }
             else if (y < u->y + TITLEBAR_H) {
                 if (u->max) {                              /* 拖最大化的窗口：先还原，放在光标下 */
                     int rw = u->sw, rh = u->sh, rx = x - rw / 2;
@@ -2130,7 +2175,7 @@ static void uw_draw_chips(void)                    /* 最小化的窗口：桌�
     for (int zi = 0; zi < uw_zn; zi++) {
         int id = uw_z[zi];
         uw_t *u = &uw[id];
-        if (!u->min) continue;
+        if (!uw_chip_shown(id)) continue;
         int cx, cy, cw, ch; uw_chip_rect(id, &cx, &cy, &cw, &ch);
         int hot = (mouse_x >= cx && mouse_x < cx + cw && mouse_y >= cy && mouse_y < cy + ch);
         gui_draw_shadow_r(cx, cy, cw, ch, 8);
@@ -2183,6 +2228,7 @@ static void gui_draw_frame(int mx, int my)
     /* Draw windows in Z-ORDER: index 0 = back, last = front.
      * Only the live z_order_count entries are ever drawn. */
     draw_windows_merged();                 /* DAY85: 内置窗口 + 用户窗口按叠放戳一起画 */
+    gui_draw_dock_tooltip();               /* DAY85b: Dock 提示在所有窗口之上 */
 
     gui2_draw_overlay();
     gui_draw_menubar();
