@@ -38,6 +38,8 @@ int diskctl_write(int idx, uint32_t lba, uint32_t count, const void *buf);
 #define SETUP_OP_COPY_BEGIN 4       /* DAY89: 扫描源树，返回条目总数（需要先 FORMAT） */
 #define SETUP_OP_COPY_STEP  5       /* 复制下一个条目：1 还有，0 全部完成（已 fsck），<0 出错 */
 #define SETUP_OP_PROGRESS   6       /* arg = install_progress_t* */
+#define SETUP_OP_REBOOT     8       /* DAY90: 安装完成后重启（仅 Live 模式；Finish 按钮用） */
+#define SETUP_OP_BOOT       7       /* DAY90: 写引导：内核(LBA 6..) -> loader(LBA 1..4) -> 安装记录(LBA 1030) -> 最后 MBR(LBA 0)；需要复制已成功完成 */
 #define INSTALL_IDLE 0
 #define INSTALL_RUNNING 1
 #define INSTALL_DONE 2
@@ -46,6 +48,7 @@ typedef struct { uint32_t done, total, bytes, state; char cur[56]; } install_pro
 int install_begin(void);
 int install_step(void);
 void install_progress(install_progress_t *p);
+int install_boot(void);
 #define DISK_PART_START     2048u
 #define DISK_PART_MIN       32768u     /* 16 MiB */
 int diskctl_plan(uint32_t *start, uint32_t *count);

@@ -97,10 +97,15 @@ Ring 3 程序不能直接 `out` IDE 端口，新增受限系统调用（号接�
 | 87 | MBR 分区表 + Active | `lmfscheck`/`fdisk -l` 看到类型 0x4C、起点 2048、Active |
 | 88 | 格式化目标分区为 LMFS | `lmfscheck --offset 2048` 通过 |
 | 89 | 复制引擎 + 进度 + 读回校验 | 目标卷与 RAM0 文件数/大小一致，`lmfscheck` 通过 |
-| 90 | 引导写入 | 只带硬盘（无光盘）启动 QEMU 到达 Shell |
+| 90 ✅ | 引导写入（`SETUP_OP_BOOT`）+ 安装态启动（hdroot）+ 完成页 Finish 重启（`SETUP_OP_REBOOT` 8） | 只带硬盘（无光盘）启动 QEMU 到达 Shell；向导全程安装后无光盘进入 GUI 桌面（`tests/day90_test_bootwrite.py`、`day90b_test_setupboot.py`） |
 | 91 | 首次启动配置 + 完整 GUI 流程 | 光盘安装 → 重启 → 无光盘进入 GUI 桌面，`HD0` 可读写；全流程无报错 |
 
 ## 8. 范围之外
 **当前只支持 IDE（ATA）主通道主盘**（内核只有 ide.c 一个磁盘驱动）。虚拟机里把虚拟硬盘设成 IDE（VMware：硬盘类型选 IDE；VirtualBox：存储控制器选 PIIX4 IDE）。SATA(AHCI)/SCSI/NVMe 驱动是后续工作（Day 91a 评估）。
 
 真实硬件的 SATA/NVMe、多分区/多系统引导、用户账户创建（等 Day 309～315）、网络安装。
+
+## 9. Day 90 实现要点
+- 默认 `PATH` 末尾加入 `HD0/System/Sys:HD0/System/SysApp:HD0/Public/App`（`ENV_VAL_MAX` 128→256）。
+- 安装态启动 `hdroot_init()`：读 LBA 1030 安装记录 + MBR 分区，挂载为 `HD0`，跳过会写盘的夹具自测。
+- 向导第 5 阶段调 `SETUP_OP_BOOT`；完成页 Finish 调 `SETUP_OP_REBOOT`。

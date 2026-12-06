@@ -17,6 +17,9 @@
 #include "../fs/lmfs/lmfs.h"
 #include "../fs/vfs/vfs.h"
 #include "../fs/iso9660/iso9660.h"
+#include "hdroot.h"
+#include "../drivers/block/block.h"
+#include "../drivers/block/ide.h"
 
 #define XFER_PHYS 0x00590000u          /* 同 fsops.c：.bss 之外的 256 KB 中转区 */
 #define XFER_MAX  (256u * 1024u)
@@ -194,4 +197,84 @@ void install_progress(install_progress_t *p)
     p->bytes = g_bytes;
     p->state = (uint32_t)g_state;
     strncpy(p->cur, g_cur, sizeof p->cur - 1);
+}
+
+/* ---------------------------------------------------------------------------------------------------------------------
+ * 第 5 阶段：写引导（Day 90）。顺序是安全设计的核心——**最后才写 MBR**：
+ *   1. 内核 kernel.bin  -> LBA 6..   （从光盘按 32 KB 一块流式拷贝，不受缓冲区大小限制，写完读回再和光盘逐块比对）
+ *   2. loader.bin       -> LBA 1..4
+ *   3. 安装记录         -> LBA 1030  （魔数 "LINST1" + 版本 + 内核大小/校验和 + 分区起点/大小；内核启动时靠它确认“这是装好的系统”）
+ *   4. MBR（引导代码 + 分区表 Active）-> LBA 0，写完读回比对
+ * 前三步任何一步失败：LBA 0 还是原样（旧磁盘的引导不受影响，或者空盘本来就不能启动），整个过程可以重试。
+ * --------------------------------------------------------------------------------------------------------------------- */
+#define KERNEL_LBA   6u
+#define KERNEL_MAX   (1024u * 512u)       /* loader 固定读 1024 个扇区 */
+#define CHUNK        (32u * 1024u)
+
+static uint32_t sum32(uint32_t h, const uint8_t *p, uint32_t n)
+{
+    for (uint32_t i = 0; i < n; i++) h = (h << 5) - h + p[i];                  /* h*31 + b */
+    return h;
+}
+
+int install_boot(void)
+{
+    if (!boot_is_cd()) return -LUMA_EPERM;
+    if (!diskctl_target()) return -LUMA_ENODEV;                                 /* 必须已经格式化并复制过 */
+    if (g_state != INSTALL_DONE) return -LUMA_EINVAL;                           /* 复制没成功完成，不准写引导 */
+    block_device_t *d = ide0_block_device();
+    uint32_t pst, pn;
+    int r = diskctl_plan(&pst, &pn);
+    if (r) return r;
+    static uint8_t a[CHUNK], b[512];
+    iso_entry_t ke, le;
+    if (iso9660_lookup("BOOT/KERNEL.BIN", &ke) != 0 || ke.is_dir || ke.size == 0 || ke.size > KERNEL_MAX) return -LUMA_EIO;
+    if (iso9660_lookup("BOOT/LOADER.BIN", &le) != 0 || le.is_dir || le.size == 0 || le.size > 4 * 512) return -LUMA_EIO;
+
+    /* 1. 内核：光盘 -> 磁盘（逐块），同时算校验和 */
+    uint32_t h = 0;
+    for (uint32_t off = 0; off < ke.size; off += CHUNK) {
+        uint32_t n = ke.size - off < CHUNK ? ke.size - off : CHUNK;
+        memset(a, 0, sizeof a);
+        if (iso9660_read(&ke, off, a, n) != (int)n) return -LUMA_EIO;
+        h = sum32(h, a, n);
+        uint32_t secs = (n + 511) / 512;
+        for (uint32_t i = 0; i < secs; i++)
+            if (d->write(d, KERNEL_LBA + off / 512 + i, 1, a + i * 512) != 0) return -LUMA_EIO;
+    }
+    /* 读回比对：磁盘 vs 光盘 */
+    for (uint32_t off = 0; off < ke.size; off += 512) {
+        uint32_t n = ke.size - off < 512 ? ke.size - off : 512;
+        static uint8_t c[512];
+        memset(c, 0, sizeof c);
+        if (iso9660_read(&ke, off, c, n) != (int)n) return -LUMA_EIO;
+        if (d->read(d, KERNEL_LBA + off / 512, 1, b) != 0 || memcmp(b, c, 512) != 0) return -LUMA_EIO;
+    }
+    /* 2. loader：LBA 1..4（不足 4 扇区补零） */
+    {
+        static uint8_t lb[4 * 512], lc[4 * 512];
+        memset(lb, 0, sizeof lb);
+        if (iso9660_read(&le, 0, lb, le.size) != (int)le.size) return -LUMA_EIO;
+        for (uint32_t i = 0; i < 4; i++) if (d->write(d, 1 + i, 1, lb + i * 512) != 0) return -LUMA_EIO;
+        for (uint32_t i = 0; i < 4; i++) {
+            if (d->read(d, 1 + i, 1, lc + i * 512) != 0) return -LUMA_EIO;
+        }
+        if (memcmp(lb, lc, sizeof lb) != 0) return -LUMA_EIO;
+    }
+    /* 3. 安装记录 */
+    {
+        static uint8_t rec[512], rb[512];
+        memset(rec, 0, sizeof rec);
+        memcpy(rec, INSTALL_REC_MAGIC, 6);
+        rec[8] = 1;                                                              /* 记录版本 */
+        rec[12] = (uint8_t)pst; rec[13] = (uint8_t)(pst >> 8); rec[14] = (uint8_t)(pst >> 16); rec[15] = (uint8_t)(pst >> 24);
+        rec[16] = (uint8_t)pn;  rec[17] = (uint8_t)(pn >> 8);  rec[18] = (uint8_t)(pn >> 16);  rec[19] = (uint8_t)(pn >> 24);
+        rec[20] = (uint8_t)ke.size; rec[21] = (uint8_t)(ke.size >> 8); rec[22] = (uint8_t)(ke.size >> 16); rec[23] = (uint8_t)(ke.size >> 24);
+        rec[24] = (uint8_t)h; rec[25] = (uint8_t)(h >> 8); rec[26] = (uint8_t)(h >> 16); rec[27] = (uint8_t)(h >> 24);
+        strcpy((char *)rec + 32, "LumaOS 5.0 installed by Setup");
+        if (d->write(d, INSTALL_REC_LBA, 1, rec) != 0) return -LUMA_EIO;
+        if (d->read(d, INSTALL_REC_LBA, 1, rb) != 0 || memcmp(rec, rb, 512) != 0) return -LUMA_EIO;
+    }
+    /* 4. 最后：MBR（引导代码 + 分区表，Active），写完读回比对 */
+    return diskctl_write_mbr();
 }

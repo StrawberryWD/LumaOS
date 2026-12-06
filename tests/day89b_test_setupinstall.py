@@ -82,7 +82,7 @@ check("all %d source entries exist on the target" % len(srcv), not missing, miss
 check("all files byte-identical", not bad, bad[:5])
 check("extras: font, config, skeleton", {"/System/Fonts/sys8x8.fnt", "/System/Etc/lumaos.cfg", "/Administrator", "/User/User_1"} <= set(dst))
 d = open(HD, "rb").read(2048 * 512)
-check("nothing was written to LBA 0..2047 (MBR/boot area wait for Day 90)", d == bytes(len(d)))
+check("Day 90: LBA 0 now holds the MBR (installed)", d[510:512] == b"\x55\xaa")
 
 # ---- cancel in the middle: nothing bootable is left
 HD2 = "build-text/d89b-cancel.img"

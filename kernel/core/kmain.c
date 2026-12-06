@@ -297,6 +297,7 @@
 #include "version.h"
 #include "bootinfo.h"          /* DAY61: boot_info_init(), boot_is_cd() */
 #include "live.h"              /* DAY62: live_init() */
+#include "hdroot.h"            /* DAY90: hdroot_init(): installed system on the hard disk */
 #include "../drivers/keyboard.h"  /* DAY14 bugfix: KEY_UP/DOWN/LEFT/RIGHT/
                                       HOME/END constants for the text-mode
                                       line editor's arrow-key handling */
@@ -1051,6 +1052,10 @@ void kmain(void)
         (void)live_init();          /* DAY62: ATAPI -> find the boot CD -> LMFS.IMG into RAM -> mount RAM0 */
         goto live_boot;
     }
+
+    /* DAY90: an INSTALLED LumaOS (written by the installer): mount the LMFS partition as HD0 and go straight to the desktop/shell.
+     * The fixture self-tests below write sectors 2500..130000 - on an installed disk that is the user's own system volume. */
+    if (hdroot_init() == 0) goto live_boot;
 
     console_write_color("[ide]  IDE driver test...\n", COLOR_INFO);
     ide_test();
@@ -4303,7 +4308,7 @@ live_boot:               /* DAY61: live CD mode joins here (see the boot_is_cd()
                         COLOR_INFO);
     vga_init_graphics();
     gui_init();
-    if (boot_is_cd()) live_apply_config();   /* DAY63: theme / resolution / icons from CD0/ETC/LUMAOS.CFG */
+    if (boot_is_cd() || hdroot_installed()) live_apply_config();   /* DAY63/90: theme / resolution / icons from CD0/ETC/LUMAOS.CFG or HD0/System/Etc/lumaos.cfg */
     for (;;) {
         gui_refresh();
         asm volatile("pause");

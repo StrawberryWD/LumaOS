@@ -528,6 +528,7 @@ cc_compile kernel/core/sysinfo.c        sysinfo         # DAY77f
 cc_compile kernel/core/diskctl.c        diskctl         # DAY86
 cc_compile kernel/fs/lmfs/lmfs_mkfs.c   lmfs_mkfs       # DAY88
 cc_compile kernel/core/install.c        install         # DAY89
+cc_compile kernel/core/hdroot.c         hdroot          # DAY90
 cc_compile kernel/core/clock.c          clock           # DAY72+ ms time base
 cc_compile kernel/syscall/fd.c          fd              # DAY74 fd table
 cc_compile kernel/syscall/fsops.c       fsops           # DAY75 readdir/stat/getcwd
@@ -649,7 +650,7 @@ $LD -m elf_i386 -Ttext "$KERNEL_BASE" -Tbss "$KERNEL_BSS" \
     "$BUILD/fat16_vfs.o" \
     "$BUILD/fat_vfs.o" \
     "$BUILD/fat32_vfs.o" \
-    "$BUILD/errno.o" "$BUILD/acpi.o" "$BUILD/clock.o" "$BUILD/sysinfo.o" "$BUILD/diskctl.o" "$BUILD/lmfs_mkfs.o" "$BUILD/install.o" "$BUILD/fd.o" "$BUILD/fsops.o" "$BUILD/envcall.o" "$BUILD/env.o" "$BUILD/userwin.o" "$BUILD/proc.o" "$BUILD/stdin.o" "$BUILD/fat_cache.o" "$BUILD/vfs_ops.o" \
+    "$BUILD/errno.o" "$BUILD/acpi.o" "$BUILD/clock.o" "$BUILD/sysinfo.o" "$BUILD/diskctl.o" "$BUILD/lmfs_mkfs.o" "$BUILD/install.o" "$BUILD/hdroot.o" "$BUILD/fd.o" "$BUILD/fsops.o" "$BUILD/envcall.o" "$BUILD/env.o" "$BUILD/userwin.o" "$BUILD/proc.o" "$BUILD/stdin.o" "$BUILD/fat_cache.o" "$BUILD/vfs_ops.o" \
     "$BUILD/lmfs.o" \
     "$BUILD/lmfs_vfs.o" \
     "$BUILD/window1.o" "$BUILD/window2.o" \

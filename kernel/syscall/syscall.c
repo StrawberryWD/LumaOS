@@ -335,6 +335,8 @@ static int32_t sys_setup_op(uint32_t op, uint32_t arg, uint32_t a3, uint32_t a4,
     case SETUP_OP_WRITE_MBR: return diskctl_write_mbr();
     case SETUP_OP_FORMAT:    return diskctl_format();
     case SETUP_OP_COPY_BEGIN: return install_begin();
+    case SETUP_OP_BOOT:       return install_boot();
+    case SETUP_OP_REBOOT:     { extern void sys_reboot(void); sys_reboot(); return 0; }
     case SETUP_OP_COPY_STEP:  return install_step();
     case SETUP_OP_PROGRESS: {
         install_progress_t p;

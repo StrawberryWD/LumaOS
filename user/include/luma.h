@@ -266,6 +266,8 @@ int disk_write(int idx, unsigned lba, unsigned count, const void *buf);
 /* DAY87：安装器高层操作（只有 Live 模式）。SETUP_OP_PLAN：arg = unsigned[2]{起点, 扇区数}；SETUP_OP_WRITE_MBR：写引导扇区 + 分区表 */
 #define SETUP_OP_PLAN      1
 #define SETUP_OP_WRITE_MBR 2
+#define SETUP_OP_REBOOT     8     /* DAY90：重启（仅 Live 模式，安装完成页的 Finish） */
+#define SETUP_OP_BOOT       7     /* DAY90：写引导（内核/loader/安装记录/最后 MBR），复制成功后才允许 */
 #define SETUP_OP_COPY_BEGIN 4     /* DAY89：开始复制，返回条目总数 */
 #define SETUP_OP_COPY_STEP  5     /* 复制下一项：1 还有 / 0 完成 / <0 出错 */
 #define SETUP_OP_PROGRESS   6     /* arg = setup_progress_t* */

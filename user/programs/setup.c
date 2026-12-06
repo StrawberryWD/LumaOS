@@ -246,7 +246,7 @@ static void draw_content(void)
         }
         break; }
     case P_DONE:
-        para(cx, 40, 40, C_TEXT, "The system files were copied to your hard disk and verified.\n\n(Development build: the boot step is added in Day 90, so the disk is not bootable yet.)");
+        para(cx, 40, 40, C_TEXT, "LumaOS was installed and verified on your hard disk.\n\nRemove the installation CD, then click Finish to restart.");
         break;
     }
 }
@@ -361,7 +361,8 @@ static void inst_tick(void)
         if (r < 0) { inst_fail(errno); return; }
         if (r == 0) next_stage();
         break;
-    case 4:                                              /* 写引导：Day 90 接上（内核/loader/安装记录/最后写 MBR） */
+    case 4:                                              /* 写引导：内核 -> loader -> 安装记录 -> 最后写 MBR（内核一次做完，阻塞） */
+        if ((r = setup_op(SETUP_OP_BOOT, 0)) < 0) { inst_fail(errno); return; }
         next_stage(); break;
     default:
         g_inst = 0; logf("install_done", 1); goto_page(P_DONE); break;
@@ -381,7 +382,7 @@ static void press_btn(int id)
     switch (id) {
     case B_BACK:   if (g_page > P_WELCOME) goto_page(g_page - 1); break;
     case B_NEXT:
-        if (g_page == P_DONE) { logf("finish", 1); g_quit = 1; }
+        if (g_page == P_DONE) { logf("finish", 1); setup_op(SETUP_OP_REBOOT, 0); g_quit = 1; }
         else if (g_page == P_CONFIRM) { start_install(1); goto_page(P_PROGRESS); }
         else if (g_page == P_PROGRESS && g_inst_failed) start_install(1);
         else goto_page(g_page + 1);

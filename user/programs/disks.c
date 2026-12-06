@@ -5,6 +5,7 @@
  *   disks -m --force       写 MBR：光盘上的引导代码 + 类型 0x4C 的 Active 分区（只有 Live 模式）
  *   disks -f --force       格式化计划中的分区为 LMFS（挂载 + fsck，只有 Live 模式）
  *   disks -c --force       把系统复制到已格式化的目标卷（逐个文件读回比对，打印进度）
+ *   disks -b --force       写引导：内核 -> loader -> 安装记录 -> 最后 MBR（复制成功之后才允许；之后拔掉光盘就能从硬盘启动）
  *   disks -w LBA BYTE --force   把一个扇区填成 BYTE（只有光盘启动的 Live 模式允许，否则 EPERM；测试用） */
 #include "../include/luma.h"
 
@@ -62,6 +63,11 @@ int main(int argc, char **argv)
         setup_op(SETUP_OP_PROGRESS, &p);
         if (r < 0) { printf("disks: copy FAILED at '%s' (errno %d)\n", p.cur, errno); return 1; }
         printf("copied %u items, %u bytes, verified\n", p.total, p.bytes);
+        return 0;
+    }
+    if (argc >= 3 && !strcmp(argv[1], "-b") && !strcmp(argv[2], "--force")) {
+        if (setup_op(SETUP_OP_BOOT, 0) < 0) { printf("disks: boot write failed (errno %d)\n", errno); return 1; }
+        printf("boot written: kernel, loader, record, MBR\n");
         return 0;
     }
     luma_diskinfo_t d;
