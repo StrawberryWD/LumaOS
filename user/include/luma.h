@@ -252,6 +252,7 @@ int     mkdir(const char *path);
 #define WE_MOUSE_MOVE  4
 #define WE_WHEEL       5
 #define WE_CLOSE       6
+#define WE_RESIZE      7     /* DAY91b：客户区大小变了（最大化/还原/拖角）：a=新宽 b=新高；画布已按新大小重建（内容被清成底色），程序重排版并重画 */
 #define WIN_NOWAIT     1
 #define WIN_TIMEOUT(ms) ((ms) << 8)   /* 最多等 ms 毫秒，超时返回 0 —— “轮询”：等事件的同时定时做别的事 */
 int sysinfo(int what, char *buf, unsigned size);   /* DAY77f：0 version / 1 info / 2 help 的文字 */

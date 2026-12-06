@@ -413,6 +413,7 @@ static int gui_main(const char *start)
             continue;
         }
         if (ev.type == WE_CLOSE) break;
+        if (ev.type == WE_RESIZE) { g_w = ev.a; g_h = ev.b; ensure_visible(); draw(); continue; }   /* DAY91b：最大化/还原 */
         if (ev.type == WE_MOUSE_DOWN && g_mode == M_BROWSE) {
             if (ev.b >= BTN_Y && ev.b < BTN_Y + BTN_H) {
                 for (int i = 0; i < NBTN; i++)

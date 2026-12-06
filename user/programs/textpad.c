@@ -144,6 +144,8 @@ int main(int argc, char **argv)
         if (ev.type == WE_CLOSE) {
             if (!modified) break;
             asking = 1;
+        } else if (ev.type == WE_RESIZE) {                  /* DAY91b：最大化/还原 */
+            g_w = ev.a; g_h = ev.b;
         } else if (ev.type == WE_MOUSE_DOWN && !asking) {
             int row = top_row + (ev.b - TOP_Y) / ROW_H, col = left_col + (ev.a - 4) / 8;
             if (ev.b < TOP_Y) row = top_row;

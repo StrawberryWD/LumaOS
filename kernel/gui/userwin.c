@@ -287,6 +287,28 @@ int32_t userwin_draw(uint32_t udraw)
     return 0;
 }
 
+/* DAY91b: 窗口外框变了（最大化 / 还原 / 拖右下角）→ 客户区大小变了。画布是按打开时的大小建的，不跟着变，
+ * 程序的内容就只画在左上角一块。这里按新客户区重建画布（清成底色），并发一个 WE_RESIZE（a=宽 b=高）让程序重排版重画。 */
+static void check_resize(uwin_t *u)
+{
+    int cw, ch;
+    gui_uwin_client_size(u->gid, &cw, &ch);
+    if (cw > CANVAS_MAX_W) cw = CANVAS_MAX_W;
+    if (ch > CANVAS_MAX_H) ch = CANVAS_MAX_H;
+    if (cw < CANVAS_MIN_W) cw = CANVAS_MIN_W;
+    if (ch < CANVAS_MIN_H) ch = CANVAS_MIN_H;
+    if (cw == u->cw && ch == u->ch) return;
+    int ow = u->cw, oh = u->ch;
+    canvas_free(u);
+    if (canvas_alloc(u, cw, ch) != 0) {                   /* 页框不够：退回旧大小（刚释放过，一定够） */
+        cw = ow; ch = oh;
+        if (canvas_alloc(u, cw, ch) != 0) { u->cw = u->ch = 0; return; }
+    }
+    for (int y = 0; y < ch; y++) memset(u->rowp[y], COL_WIN_BODY, (size_t)cw);
+    u->cw = cw; u->ch = ch;
+    if (cw != ow || ch != oh) push(u, WE_RESIZE, cw, ch, 0, 0);
+}
+
 int32_t userwin_event(uint32_t uev, uint32_t flags)
 {
     uwin_t *u = mine();
@@ -296,6 +318,7 @@ int32_t userwin_event(uint32_t uev, uint32_t flags)
     for (;;) {
         luma_wevent_t ev; int have = 0;
         route_input();
+        check_resize(u);
         if (g_kill_pid && g_kill_pid == u->pid) { g_kill_pid = 0; elf_kill_ctrl_c(); }   /* 不返回 */
         if (u->qn > 0) {
             ev = u->q[u->qh]; u->qh = (u->qh + 1) % QN; u->qn--; have = 1;

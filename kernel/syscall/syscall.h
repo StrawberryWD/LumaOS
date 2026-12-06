@@ -319,6 +319,7 @@
 #define WE_MOUSE_MOVE  4
 #define WE_WHEEL       5   /* a=x b=y c=+1 向上 / -1 向下 */
 #define WE_CLOSE       6   /* 用户点了窗口的 [x]（窗口不会自己消失，由程序决定退出） */
+#define WE_RESIZE      7   /* DAY91b: 客户区大小变了（最大化/还原/拖角）：a=新宽 b=新高，画布已重建 */
 #define WIN_NOWAIT     1
 #define WIN_TMO_SHIFT  8                  /* flags >> 8 = 超时毫秒数（0 = 一直等）：win_event(ev, WIN_TIMEOUT(500)) 最多等 500 ms，超时返回 0 */
 #define WIN_TIMEOUT(ms) ((ms) << WIN_TMO_SHIFT)

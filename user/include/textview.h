@@ -35,7 +35,8 @@ static int textview_run(const char *title, int what, int w, int h)
         win_present();
         if (win_event(&ev, 0) != 1) break;
         if (ev.type == WE_CLOSE) break;
-        if (ev.type == WE_WHEEL) top -= ev.c * 3;
+        if (ev.type == WE_RESIZE) { w = ev.a; h = ev.b; rows = (h - 8) / 10; }
+        else if (ev.type == WE_WHEEL) top -= ev.c * 3;
         else if (ev.type == WE_KEY) {
             if (ev.a == KEY_ESC || ev.a == 'q') break;
             else if (ev.a == KEY_UP) top--;

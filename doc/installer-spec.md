@@ -101,7 +101,7 @@ Ring 3 程序不能直接 `out` IDE 端口，新增受限系统调用（号接�
 | 91 ✅ | 首次启动配置 + 完整 GUI 流程 | 光盘安装 → 重启 → 无光盘进入 GUI 桌面，`HD0` 可读写；全流程无报错 |
 
 ## 8. 范围之外
-**当前只支持 IDE（ATA）主通道主盘**（内核只有 ide.c 一个磁盘驱动）。虚拟机里把虚拟硬盘设成 IDE（VMware：硬盘类型选 IDE；VirtualBox：存储控制器选 PIIX4 IDE）。SATA(AHCI)/SCSI/NVMe 驱动是后续工作（Day 91a 评估）。
+**当前只支持 IDE（ATA）主通道主盘**（内核只有 ide.c 一个磁盘驱动）。虚拟机里把虚拟硬盘设成 IDE（VMware：硬盘类型选 IDE；VirtualBox：存储控制器选 PIIX4 IDE）。SATA(AHCI)/SCSI/NVMe 驱动不单独做 Day 91a：2026-12-06 决定与后期的 LMFS B 树等文件系统/存储扩展一起实现。
 
 真实硬件的 SATA/NVMe、多分区/多系统引导、用户账户创建（等 Day 309～315）、网络安装。
 
@@ -110,3 +110,4 @@ Ring 3 程序不能直接 `out` IDE 端口，新增受限系统调用（号接�
 - 安装态启动 `hdroot_init()`：读 LBA 1030 安装记录 + MBR 分区，挂载为 `HD0`，跳过会写盘的夹具自测。
 - 向导第 5 阶段调 `SETUP_OP_BOOT`；完成页 Finish 调 `SETUP_OP_REBOOT`。
 - Day 90b 修复：①用户态 `getenv` 缓冲 128→256（PATH 变长后 Explorer 报 “textpad.sw not found in PATH”）；②已有用户程序（如 Explorer）在跑时，终端 `run` 不再嵌套 `elf_exec`（会把 CR3 换成内核页目录并清掉外层 fd/窗口 → VMware 三重错误），改为 `proc_spawn` 并行启动；测试 `tests/day90c_test_nested.py`。
+- Day 91b：用户窗口最大化/还原/拖角后，内核按新客户区重建画布并发 `WE_RESIZE`（a=宽 b=高）；textview（Info/Help/Version）、Explorer、Textpad 已处理；Setup 窗口大小固定、不处理。测试 `tests/day91b_test_maximize.py`。
