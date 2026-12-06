@@ -35,6 +35,17 @@ int diskctl_write(int idx, uint32_t lba, uint32_t count, const void *buf);
 #define SETUP_OP_PLAN       1
 #define SETUP_OP_WRITE_MBR  2
 #define SETUP_OP_FORMAT     3       /* DAY88: 按 PLAN 格式化目标分区为 LMFS，挂载并 fsck；0 = 全部干净 */
+#define SETUP_OP_COPY_BEGIN 4       /* DAY89: 扫描源树，返回条目总数（需要先 FORMAT） */
+#define SETUP_OP_COPY_STEP  5       /* 复制下一个条目：1 还有，0 全部完成（已 fsck），<0 出错 */
+#define SETUP_OP_PROGRESS   6       /* arg = install_progress_t* */
+#define INSTALL_IDLE 0
+#define INSTALL_RUNNING 1
+#define INSTALL_DONE 2
+#define INSTALL_ERROR 3
+typedef struct { uint32_t done, total, bytes, state; char cur[56]; } install_progress_t;
+int install_begin(void);
+int install_step(void);
+void install_progress(install_progress_t *p);
 #define DISK_PART_START     2048u
 #define DISK_PART_MIN       32768u     /* 16 MiB */
 int diskctl_plan(uint32_t *start, uint32_t *count);

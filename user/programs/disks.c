@@ -4,6 +4,7 @@
  *   disks -p               显示安装器的分区计划（起点 2048，大小 = 总扇区 - 2048）
  *   disks -m --force       写 MBR：光盘上的引导代码 + 类型 0x4C 的 Active 分区（只有 Live 模式）
  *   disks -f --force       格式化计划中的分区为 LMFS（挂载 + fsck，只有 Live 模式）
+ *   disks -c --force       把系统复制到已格式化的目标卷（逐个文件读回比对，打印进度）
  *   disks -w LBA BYTE --force   把一个扇区填成 BYTE（只有光盘启动的 Live 模式允许，否则 EPERM；测试用） */
 #include "../include/luma.h"
 
@@ -47,6 +48,20 @@ int main(int argc, char **argv)
     if (argc >= 3 && !strcmp(argv[1], "-f") && !strcmp(argv[2], "--force")) {
         if (setup_op(SETUP_OP_FORMAT, 0) < 0) { printf("disks: format failed (errno %d)\n", errno); return 1; }
         printf("formatted: LMFS ok\n");
+        return 0;
+    }
+    if (argc >= 3 && !strcmp(argv[1], "-c") && !strcmp(argv[2], "--force")) {
+        int total = setup_op(SETUP_OP_COPY_BEGIN, 0);
+        if (total < 0) { printf("disks: copy failed to start (errno %d)\n", errno); return 1; }
+        setup_progress_t p;
+        int r;
+        while ((r = setup_op(SETUP_OP_COPY_STEP, 0)) > 0) {
+            setup_op(SETUP_OP_PROGRESS, &p);
+            if (p.done % 10 == 0) printf("  %u/%u %s\n", p.done, p.total, p.cur);
+        }
+        setup_op(SETUP_OP_PROGRESS, &p);
+        if (r < 0) { printf("disks: copy FAILED at '%s' (errno %d)\n", p.cur, errno); return 1; }
+        printf("copied %u items, %u bytes, verified\n", p.total, p.bytes);
         return 0;
     }
     luma_diskinfo_t d;

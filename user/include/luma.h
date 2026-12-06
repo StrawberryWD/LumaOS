@@ -266,6 +266,14 @@ int disk_write(int idx, unsigned lba, unsigned count, const void *buf);
 /* DAY87：安装器高层操作（只有 Live 模式）。SETUP_OP_PLAN：arg = unsigned[2]{起点, 扇区数}；SETUP_OP_WRITE_MBR：写引导扇区 + 分区表 */
 #define SETUP_OP_PLAN      1
 #define SETUP_OP_WRITE_MBR 2
+#define SETUP_OP_COPY_BEGIN 4     /* DAY89：开始复制，返回条目总数 */
+#define SETUP_OP_COPY_STEP  5     /* 复制下一项：1 还有 / 0 完成 / <0 出错 */
+#define SETUP_OP_PROGRESS   6     /* arg = setup_progress_t* */
+#define SETUP_IDLE 0
+#define SETUP_RUNNING 1
+#define SETUP_DONE 2
+#define SETUP_ERROR 3
+typedef struct { unsigned done, total, bytes, state; char cur[56]; } setup_progress_t;
 #define SETUP_OP_FORMAT    3      /* DAY88：把计划的分区格式化为 LMFS（挂载 + fsck） */
 int setup_op(int op, void *arg);
 #define WC_BLACK 0

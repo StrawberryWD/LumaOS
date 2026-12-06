@@ -74,6 +74,8 @@ Ring 3 程序不能直接 `out` IDE 端口，新增受限系统调用（号接�
 | 37 | `DISK_WRITE(idx, lba, count, buf)` | 写扇区；**仅当内核处于 Live 模式（`boot_is_cd()`）才允许**，否则返回 -1（EPERM） |
 | 38 | `SETUP_OP(op, arg)` | 高层操作（Day 87 起）：`PLAN`（算分区计划）、`WRITE_MBR`（光盘 BOOT/MBR.BIN 引导代码 + 类型 0x4C Active 分区表，写后读回比对）；之后加 格式化 / 复制 / 写引导区 |
 
+复制引擎（Day 89）：`COPY_BEGIN`（BFS 扫描 RAM0 树，列出条目）→ 反复 `COPY_STEP`（目录 mkdir；文件 create+write+读回逐字节比对；返回 1 还有 / 0 完成 / <0 出错）→ `PROGRESS`（done/total/bytes/当前文件名）。额外条目：`System/Fonts/sys8x8.fnt`、`System/Etc/lumaos.cfg`（来自光盘 CD0）和目录骨架 `Administrator`、`User/User_1`。目标卷由内核直接持有（lmfs_vfs 只有一个全局挂载实例），不走 VFS。
+
 光盘根上的引导素材（Day 87 起）：`BOOT/MBR.BIN`（512 B）、`BOOT/LOADER.BIN`（HD loader）、`BOOT/KERNEL.BIN`。分区计划与 MBR 内容都由内核自己算，用户态只能说“做哪一步”。
 
 约束：读写都做边界检查（`lba+count ≤ 总扇区`）；安装态（从硬盘启动）一律拒绝 `DISK_WRITE`；

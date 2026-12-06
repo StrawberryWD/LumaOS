@@ -26,6 +26,17 @@ static int g_quit;
 static int g_disk = -1;              /* 选中的磁盘（-1 = 没有） */
 static luma_diskinfo_t g_di;
 static int g_have_disk;
+/* ---- 安装引擎状态（Day 89）：阶段 0 探测(向导已做) 1 分区计划 2 格式化 3 复制 4 写引导（Day 90） ---- */
+enum { ST_PENDING, ST_RUN, ST_OK, ST_FAIL };
+#define N_STAGES 5
+static const char *stage_name[N_STAGES] = { "Check the disk", "Plan the partition", "Format (LMFS)", "Copy system files", "Make the disk bootable" };
+static int g_stage_st[N_STAGES];
+static int g_inst;                   /* 1 = 安装进行中（主循环里每轮推进一小步） */
+static int g_inst_stage;             /* 正在做的阶段 */
+static int g_inst_failed;            /* 出错：显示错误和 [Retry] */
+static int g_inst_err;               /* 出错时的 errno */
+static setup_progress_t g_prog;
+static int g_copy_started;
 static int g_press = -1;             /* 正被按住的按钮 */
 static int g_cb_down;                /* 许可协议复选框：鼠标在它上面按下了（松开时仍在上面才算点击，和按钮一致） */
 
@@ -130,6 +141,7 @@ static int lic_lines(char out[][80], int max)
     return n;
 }
 
+static void goto_page(int p);
 static void probe_disks(void)
 {
     g_have_disk = (disk_info(0, &g_di) == 0);
@@ -205,12 +217,36 @@ static void draw_content(void)
         para(cx, 130, 40, C_TEXT, buf);
         para(cx, 152, 40, WC_RED, "All data on this disk will be lost. Click Back to change your choice.");
         break;
-    case P_PROGRESS:
-        para(cx, 40, 40, C_TEXT, "Please wait while Setup installs LumaOS.");
-        para(cx, 80, 40, C_TEXT2, "(The installation engine is added in the next steps of the roadmap.)");
-        break;
+    case P_PROGRESS: {
+        para(cx, 36, 40, C_TEXT, g_inst_failed ? "Setup could not finish." : "Please wait while Setup installs LumaOS.");
+        for (int i = 0; i < N_STAGES; i++) {
+            int y = 56 + i * 15, st = g_stage_st[i];
+            if (st == ST_OK) { rrect(cx, y - 1, 11, 11, C_ACC); win_line(cx + 2, y + 4, cx + 4, y + 6, WC_WHITE); win_line(cx + 4, y + 6, cx + 8, y + 2, WC_WHITE); }
+            else if (st == ST_RUN) { rrect(cx, y - 1, 11, 11, C_ACC); rrect(cx + 3, y + 2, 5, 5, WC_WHITE); }
+            else if (st == ST_FAIL) { rrect(cx, y - 1, 11, 11, WC_RED); win_text(cx + 2, y + 1, WC_WHITE, "x"); }
+            else rframe(cx, y - 1, 11, 11, C_TEXT2, C_BG);
+            win_text(cx + 18, y, st == ST_PENDING ? C_TEXT2 : C_TEXT, stage_name[i]);
+        }
+        int bw = cw, pct = 0;
+        if (g_prog.total) pct = (int)(g_prog.done * 100 / g_prog.total);
+        if (g_stage_st[N_STAGES - 1] == ST_OK) pct = 100;
+        rframe(cx, 140, bw, 14, C_LINE, WC_WHITE);
+        if (pct > 0) rrect(cx + 2, 142, (bw - 4) * pct / 100 < 6 ? 6 : (bw - 4) * pct / 100, 10, C_ACC);
+        snprintf(buf, sizeof buf, "%d%%", pct);
+        win_text(cx + bw - 36, 160, C_TEXT2, buf);
+        if (g_inst_failed) {
+            snprintf(buf, sizeof buf, "Error %d while: %s", g_inst_err, stage_name[g_inst_stage]);
+            para(cx, 160, 40, WC_RED, buf);
+            para(cx, 182, 40, C_TEXT, "Nothing was made bootable. Click Retry to start the installation again, or Exit.");
+        } else if (g_inst_stage == 3 && g_prog.cur[0]) {
+            snprintf(buf, sizeof buf, "Copying %.30s", g_prog.cur);
+            win_text(cx, 160, C_TEXT, buf);
+            snprintf(buf, sizeof buf, "%u of %u items, %u KB", g_prog.done, g_prog.total, g_prog.bytes / 1024);
+            win_text(cx, 172, C_TEXT2, buf);
+        }
+        break; }
     case P_DONE:
-        para(cx, 40, 40, C_TEXT, "LumaOS has been installed on your hard disk.\n\nRemove the installation CD, then click Finish to restart the computer.");
+        para(cx, 40, 40, C_TEXT, "The system files were copied to your hard disk and verified.\n\n(Development build: the boot step is added in Day 90, so the disk is not bootable yet.)");
         break;
     }
 }
@@ -227,7 +263,10 @@ static void layout(void)
     case P_CONFIRM: next = "Install"; break;
     case P_DONE:    next = "Finish"; break;
     }
-    if (g_page == P_PROGRESS) { set_btn(B_CANCEL, W - BTN_W - 12, BTN_Y, BTN_W, "Cancel", 1); }
+    if (g_page == P_PROGRESS) {
+        if (g_inst_failed) { set_btn(B_NEXT, W - 2 * BTN_W - 20, BTN_Y, BTN_W, "Retry", 1); set_btn(B_CANCEL, W - BTN_W - 12, BTN_Y, BTN_W, "Exit", 1); }
+        else set_btn(B_CANCEL, W - BTN_W - 12, BTN_Y, BTN_W, "Cancel", 1);
+    }
     else if (g_page == P_DONE) { set_btn(B_NEXT, W - BTN_W - 12, BTN_Y, BTN_W, next, 1); }
     else {
         set_btn(B_BACK, bx, BTN_Y, BTN_W, "< Back", g_page > P_WELCOME);
@@ -279,6 +318,57 @@ static void redraw(void)
     win_present();
 }
 
+/* ---- 安装引擎：主循环每轮调用 inst_tick() 推进一小步（格式化是一次调用，复制是每轮一个文件）---- */
+static void inst_fail(int err)
+{
+    g_inst = 0; g_inst_failed = 1; g_inst_err = err < 0 ? -err : err;
+    g_stage_st[g_inst_stage] = ST_FAIL;
+    logf("install_fail", g_inst_err);
+}
+static void start_install(int from_stage)
+{
+    for (int i = 0; i < N_STAGES; i++) g_stage_st[i] = i < from_stage ? ST_OK : ST_PENDING;
+    g_stage_st[0] = ST_OK;                              /* 向导的选盘页已经探测过 */
+    g_inst_stage = from_stage; g_stage_st[from_stage] = ST_RUN;
+    g_inst = 1; g_inst_failed = 0; g_inst_err = 0; g_copy_started = 0;
+    memset(&g_prog, 0, sizeof g_prog);
+    logf("install_start", from_stage);
+}
+static void next_stage(void)
+{
+    g_stage_st[g_inst_stage] = ST_OK;
+    logf("stage_done", g_inst_stage);
+    if (++g_inst_stage < N_STAGES) g_stage_st[g_inst_stage] = ST_RUN;
+}
+static void inst_tick(void)
+{
+    int r;
+    switch (g_inst_stage) {
+    case 1: {                                            /* 分区计划（内核按磁盘容量算，不落盘） */
+        unsigned pl[2];
+        if ((r = setup_op(SETUP_OP_PLAN, pl)) < 0) { inst_fail(errno); return; }
+        next_stage(); break; }
+    case 2:                                              /* 格式化目标分区（一次调用，几秒钟） */
+        if ((r = setup_op(SETUP_OP_FORMAT, 0)) < 0) { inst_fail(errno); return; }
+        next_stage(); break;
+    case 3:                                              /* 复制：每轮一个文件，条目之间重画进度条、响应取消 */
+        if (!g_copy_started) {
+            if ((r = setup_op(SETUP_OP_COPY_BEGIN, 0)) < 0) { inst_fail(errno); return; }
+            g_copy_started = 1; break;
+        }
+        r = setup_op(SETUP_OP_COPY_STEP, 0);
+        setup_op(SETUP_OP_PROGRESS, &g_prog);
+        if (r < 0) { inst_fail(errno); return; }
+        if (r == 0) next_stage();
+        break;
+    case 4:                                              /* 写引导：Day 90 接上（内核/loader/安装记录/最后写 MBR） */
+        next_stage(); break;
+    default:
+        g_inst = 0; logf("install_done", 1); goto_page(P_DONE); break;
+    }
+    if (g_inst_stage >= N_STAGES) { g_inst = 0; logf("install_done", 1); goto_page(P_DONE); }
+}
+
 static void goto_page(int p)
 {
     g_page = p;
@@ -292,7 +382,8 @@ static void press_btn(int id)
     case B_BACK:   if (g_page > P_WELCOME) goto_page(g_page - 1); break;
     case B_NEXT:
         if (g_page == P_DONE) { logf("finish", 1); g_quit = 1; }
-        else if (g_page == P_CONFIRM) goto_page(P_PROGRESS);
+        else if (g_page == P_CONFIRM) { start_install(1); goto_page(P_PROGRESS); }
+        else if (g_page == P_PROGRESS && g_inst_failed) start_install(1);
         else goto_page(g_page + 1);
         break;
     case B_CANCEL: g_confirm_exit = 1; logf("confirm_exit", 1); break;
@@ -348,7 +439,8 @@ int main(int argc, char **argv)
     logf("page", g_page);
     redraw();
     luma_wevent_t ev;
-    while (!g_quit && win_event(&ev, WIN_TIMEOUT(100)) >= 0) {
+    while (!g_quit && win_event(&ev, WIN_TIMEOUT(g_inst ? 1 : 100)) >= 0) {
+        if (g_inst && !g_confirm_exit) { inst_tick(); redraw(); }
         if (ev.type == WE_CLOSE) { if (!g_confirm_exit) { g_confirm_exit = 1; logf("confirm_exit", 1); } }
         else if (ev.type == WE_KEY) key(ev.a);
         else if (ev.type == WE_WHEEL && g_page == P_LICENSE && !g_confirm_exit) g_license_top -= ev.c * 2;
