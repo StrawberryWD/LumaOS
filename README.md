@@ -37,6 +37,15 @@ Type `help` for the commands. Programs are `.sw` files found through `PATH`
 (`.:IDE3/System/Sys:IDE3/System/SysApp:IDE3/Public/App:RAM0/...`), so `ls`, `cat`, `explorer`, `textpad file.txt` work as bare names.
 Live-CD boot: the writable root is `RAM0` (a RAM disk loaded from the CD); the CD itself is `CD0`, read-only.
 
+## Installing to a hard disk
+
+Boot the ISO (Live mode), open the Logo menu -> **Install LumaOS...** and follow the wizard (Welcome, License, Disk, Confirm, Install, Done).
+It partitions the first IDE disk (MBR, type 0x4C, Active), formats it as LMFS, copies and verifies every file, writes the loader and
+kernel, and writes the MBR last. When it says Done, remove the CD and click **Finish**: the machine restarts and boots from the disk
+(root volume `HD0`, with `System/`, `Public/`, `Administrator/`, `User/User_1/`). The installer erases the whole selected disk.
+In a virtual machine use an **IDE** virtual disk (VMware: disk type IDE; VirtualBox: PIIX4 IDE controller) - SATA/NVMe are not supported yet.
+Details: `doc/installer-spec.md`.
+
 ## Source layout
 
 ```

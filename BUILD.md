@@ -64,6 +64,12 @@ python3 tests/day77f_test_layout.py                         # one day's test (ab
 Tests print `PASS` / `FAIL` per check and end with `ALL PASS`. They create scratch images under `build-text/`.
 Do not run two tests at the same time: several of them rebuild `user-out/`.
 
+## Installer tests
+
+`tests/day86..91*_test_*.py` cover disk probing, MBR, format, copy, boot-write, the GUI wizard and the full first-boot flow
+(`day91_test_firstboot.py`: wizard install -> restart -> boot from the disk alone -> write a file -> reboot -> data persists -> `lmfscheck`).
+They need both `./build.sh` and `LUMAOS_TEXT=1 ./build.sh` first; the GUI ones create `build-text/d90b-disk.img` (a 64 MB image).
+
 ## Reproducing a Release
 
 `releases/<tag>/` in the repository holds the ISO and VMware zip published for that tag; `./build.sh` on the tagged

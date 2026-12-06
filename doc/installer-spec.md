@@ -98,7 +98,7 @@ Ring 3 程序不能直接 `out` IDE 端口，新增受限系统调用（号接�
 | 88 | 格式化目标分区为 LMFS | `lmfscheck --offset 2048` 通过 |
 | 89 | 复制引擎 + 进度 + 读回校验 | 目标卷与 RAM0 文件数/大小一致，`lmfscheck` 通过 |
 | 90 ✅ | 引导写入（`SETUP_OP_BOOT`）+ 安装态启动（hdroot）+ 完成页 Finish 重启（`SETUP_OP_REBOOT` 8） | 只带硬盘（无光盘）启动 QEMU 到达 Shell；向导全程安装后无光盘进入 GUI 桌面（`tests/day90_test_bootwrite.py`、`day90b_test_setupboot.py`） |
-| 91 | 首次启动配置 + 完整 GUI 流程 | 光盘安装 → 重启 → 无光盘进入 GUI 桌面，`HD0` 可读写；全流程无报错 |
+| 91 ✅ | 首次启动配置 + 完整 GUI 流程 | 光盘安装 → 重启 → 无光盘进入 GUI 桌面，`HD0` 可读写；全流程无报错 |
 
 ## 8. 范围之外
 **当前只支持 IDE（ATA）主通道主盘**（内核只有 ide.c 一个磁盘驱动）。虚拟机里把虚拟硬盘设成 IDE（VMware：硬盘类型选 IDE；VirtualBox：存储控制器选 PIIX4 IDE）。SATA(AHCI)/SCSI/NVMe 驱动是后续工作（Day 91a 评估）。
