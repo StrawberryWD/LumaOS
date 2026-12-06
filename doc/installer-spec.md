@@ -111,3 +111,9 @@ Ring 3 程序不能直接 `out` IDE 端口，新增受限系统调用（号接�
 - 向导第 5 阶段调 `SETUP_OP_BOOT`；完成页 Finish 调 `SETUP_OP_REBOOT`。
 - Day 90b 修复：①用户态 `getenv` 缓冲 128→256（PATH 变长后 Explorer 报 “textpad.sw not found in PATH”）；②已有用户程序（如 Explorer）在跑时，终端 `run` 不再嵌套 `elf_exec`（会把 CR3 换成内核页目录并清掉外层 fd/窗口 → VMware 三重错误），改为 `proc_spawn` 并行启动；测试 `tests/day90c_test_nested.py`。
 - Day 91b：用户窗口最大化/还原/拖角后，内核按新客户区重建画布并发 `WE_RESIZE`（a=宽 b=高）；textview（Info/Help/Version）、Explorer、Textpad 已处理；Setup 窗口大小固定、不处理。测试 `tests/day91b_test_maximize.py`。
+
+## 10. Day 92：中文字库资源
+- `resources/fonts/asc24.bin`（256×48 B，12×24）与 `hzk24.bin`（94×94×72 B，GB2312 区位码索引，24×24）由 `tools/mkfont24.py` 用 Noto Sans CJK SC（SIL OFL 1.1）生成并提交进仓库；文件格式与经典 ASC24/HZK24 相同，可直接换成别的同格式字库。
+- 光盘：`FONTS/ASC24.BIN`、`FONTS/HZK24.BIN`（原 `FONTS/SYS8X8.FNT` 保留，英文界面不变）。
+- 安装到硬盘：`System/Fonts/asc24.bin`；`hzk24.bin` 超过 LMFS 1.0 的单文件上限（8 直接块 + 1 索引块 = 264 KB），拆成 4 段 `hzk24.bin.0..3`（各 159048 B = 2209 个字形，段号 = 字形序号 / 2209）。LMFS 扩展（B 树等）后可合并为一个文件。
+- 繁体（正體中文）字形尚未生成，留到后面的语言包日。

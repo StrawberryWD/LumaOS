@@ -49,7 +49,13 @@ static const extra_t g_extras[] = {
     { "mkdir", "Administrator", 0 }, { "mkdir", "User", 0 }, { "mkdir", "User/User_1", 0 },
     { "cd", "FONTS/SYS8X8.FNT", "System/Fonts/sys8x8.fnt" },
     { "cd", "ETC/LUMAOS.CFG",   "System/Etc/lumaos.cfg" },
+    /* DAY92: 5.1 中文桌面的 24 点阵字库。asc24.bin 12288 B 一个文件；hzk24.bin 636192 B 超过 LMFS 1.0 单文件上限
+     * （8 直接块 + 1 个索引块 = 264 KB），所以装到硬盘时拆成 4 段 hzk24.bin.0..3（每段 159048 B = 2209 个字形） */
+    { "cd",      "FONTS/ASC24.BIN", "System/Fonts/asc24.bin" },
+    { "cdsplit", "FONTS/HZK24.BIN", "System/Fonts/hzk24.bin" },
 };
+#define HZK_PART_BYTES 159048u         /* = 94*94*72 / 4，必须是 72 的整数倍（一个字形 72 字节），内核按段号 * 段长 + 偏移取字形 */
+#define HZK_PARTS      4u
 #define N_EXTRAS ((uint32_t)(sizeof g_extras / sizeof g_extras[0]))
 
 static void set_cur(const char *s) { strncpy(g_cur, s, sizeof g_cur - 1); g_cur[sizeof g_cur - 1] = 0; }
@@ -161,6 +167,24 @@ int install_step(void)
         uint32_t ino;
         if (!strcmp(e->kind, "mkdir")) {
             r = tgt_mkdir_p(t, e->a, &ino);
+        } else if (!strcmp(e->kind, "cdsplit")) {                  /* DAY92: 光盘上的大文件 -> 目标卷里的 name.0 .. name.N */
+            iso_entry_t ie;
+            if (iso9660_lookup(e->a, &ie) != 0 || ie.size != HZK_PART_BYTES * HZK_PARTS) { r = -LUMA_EIO; }
+            else {
+                char dir[LMFS_NAME_MAX * 2 + 2], nm[LMFS_NAME_MAX + 1];
+                const char *last = e->b;
+                for (const char *q = e->b; *q; q++) if (*q == '/') last = q;
+                size_t dl = (size_t)(last - e->b);
+                memcpy(dir, e->b, dl); dir[dl] = 0;
+                r = tgt_mkdir_p(t, dir, &ino);
+                for (uint32_t part = 0; r == 0 && part < HZK_PARTS; part++) {
+                    size_t ln = strlen(last + 1);
+                    memcpy(nm, last + 1, ln); nm[ln] = '.'; nm[ln + 1] = (char)('0' + part); nm[ln + 2] = 0;
+                    if (iso9660_read(&ie, part * HZK_PART_BYTES, xfer, HZK_PART_BYTES) != (int)HZK_PART_BYTES) { r = -LUMA_EIO; break; }
+                    r = tgt_put_verify(t, ino, nm, xfer, HZK_PART_BYTES, 0);
+                    if (r == 0) g_bytes += HZK_PART_BYTES;
+                }
+            }
         } else {                                                   /* 光盘文件 -> 目标卷 */
             int n = iso9660_read_file(e->a, xfer, XFER_MAX);
             if (n < 0) r = -LUMA_EIO;

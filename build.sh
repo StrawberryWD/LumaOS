@@ -1335,6 +1335,7 @@ python3 tools/mkiso.py -o "$ISO" --volume LUMAOS --boot "$BUILD/cdboot.bin" \
     --add "BOOT/MBR.BIN=$BUILD/mbr.bin" --add "BOOT/LOADER.BIN=$BUILD/loader.bin" \
     --add "FONTS/SYS8X8.FNT=$BUILD/sys8x8.fnt" --add "ETC/LUMAOS.CFG=resources/LUMAOS.CFG" \
     --add "ETC/FIXTURE.TXT=doc/fixture.txt" \
+    --add "FONTS/ASC24.BIN=resources/fonts/asc24.bin" --add "FONTS/HZK24.BIN=resources/fonts/hzk24.bin" \
     --kernel-path BOOT/KERNEL.BIN --lmfs-path BOOT/LMFS.IMG || die "mkiso.py"
 echo "[iso]  $ISO ($(stat -c%s "$ISO") bytes) - boot with: qemu-system-i386 -cdrom $ISO -boot d"
 echo "=== Done ==="
