@@ -9,6 +9,7 @@
 #include "../drivers/block/block.h"
 #include "../drivers/block/mbr.h"
 #include "../fs/iso9660/iso9660.h"
+#include "../fs/lmfs/lmfs.h"
 
 static int      g_probed, g_present;
 static uint32_t g_sectors;
@@ -110,5 +111,33 @@ int diskctl_write_mbr(void)
     block_device_t *d = ide0_block_device();
     if (d->write(d, 0, 1, sec) != 0) return -LUMA_EIO;
     if (d->read(d, 0, 1, back) != 0 || memcmp(sec, back, 512) != 0) return -LUMA_EIO;
+    return 0;
+}
+
+/* DAY88: 目标卷。lmfs_vfs 只有一个全局挂载实例（给 RAM0 / HD0 用），所以目标卷不走 VFS，
+ * 直接持有自己的 lmfs_fs_t，复制引擎（Day 89）用 lmfs_create/lmfs_mkdir/lmfs_write 操作它。 */
+static lmfs_fs_t g_tgt;
+static int g_tgt_ok;
+
+void *diskctl_target(void) { return g_tgt_ok ? (void *)&g_tgt : 0; }
+
+int diskctl_format(void)
+{
+    if (!boot_is_cd()) return -LUMA_EPERM;
+    g_tgt_ok = 0;
+    uint32_t st, n;
+    int r = diskctl_plan(&st, &n);
+    if (r) return r;
+    block_device_t *d = ide0_block_device();
+    r = lmfs_format(d, st, n, lmfs_default_inodes(n));
+    if (r == -2) return -LUMA_ENOSPC;
+    if (r) return -LUMA_EIO;
+    if (lmfs_mount(d, st, &g_tgt) != 0) return -LUMA_EIO;          /* 立刻挂载：超级块校验 + 数位图 */
+    lmfs_fsck_report_t rep;
+    int fr = lmfs_fsck(&g_tgt, &rep);
+    if (fr == 0 && (rep.leaked_blocks || rep.missing_blocks || rep.dup_blocks || rep.bad_ptrs ||
+                    rep.orphan_inodes || rep.bad_inodes || rep.free_mismatch)) return -LUMA_EIO;
+    if (fr == -1) return -LUMA_EIO;                                 /* -2 = 卷太大放不下标记表：跳过 fsck，挂载校验已通过 */
+    g_tgt_ok = 1;
     return 0;
 }

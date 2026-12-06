@@ -17,7 +17,7 @@ NAME_MAX = 55
 
 class Volume:
     def __init__(self, data, offset_sectors=0):
-        self.d = data[offset_sectors * SECTOR:]
+        self.d = memoryview(data)[offset_sectors * SECTOR:]      # zero-copy: works on multi-GB images too (mmap)
         sb = self.d[SECTOR:2 * SECTOR]
         if len(sb) < SECTOR:
             raise ValueError("image too short for a superblock")
@@ -65,7 +65,7 @@ class Volume:
             for i in range(BLOCK // DIRENT):
                 inum, used, nlen = struct.unpack_from("<IBB", blk, i * DIRENT)
                 if used:
-                    name = blk[i * DIRENT + 8:i * DIRENT + 8 + 56].split(b"\0")[0].decode("latin-1")
+                    name = bytes(blk[i * DIRENT + 8:i * DIRENT + 8 + 56]).split(b"\0")[0].decode("latin-1")
                     out.append((name, inum, nlen))
         return out
 
@@ -146,7 +146,9 @@ def main():
     ap.add_argument("--ls", action="store_true"); ap.add_argument("--cat")
     a = ap.parse_args()
     try:
-        v = Volume(open(a.image, "rb").read(), a.offset)
+        import mmap
+        _f = open(a.image, "rb")
+        v = Volume(mmap.mmap(_f.fileno(), 0, access=mmap.ACCESS_READ), a.offset)
     except ValueError as e:
         print("not an LMFS volume:", e); return 2
     if a.cat:

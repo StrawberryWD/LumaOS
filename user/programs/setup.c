@@ -27,6 +27,7 @@ static int g_disk = -1;              /* 选中的磁盘（-1 = 没有） */
 static luma_diskinfo_t g_di;
 static int g_have_disk;
 static int g_press = -1;             /* 正被按住的按钮 */
+static int g_cb_down;                /* 许可协议复选框：鼠标在它上面按下了（松开时仍在上面才算点击，和按钮一致） */
 
 typedef struct { int x, y, w, h; const char *label; int enabled; } btn_t;
 enum { B_BACK, B_NEXT, B_CANCEL, B_YES, B_NO, B_RESCAN, B_COUNT };
@@ -190,7 +191,7 @@ static void draw_content(void)
             } else win_text(cx + 6, 96, C_TEXT, "No partition table (blank disk)");
         } else {
             win_text(cx + 6, 70, WC_RED, "No hard disk was found.");
-            para(cx + 6, 84, 38, C_TEXT, "Attach an IDE disk to the machine and click Rescan.");
+            para(cx + 6, 82, 38, C_TEXT, "Setup supports IDE (ATA) disks on the primary channel only. In VMware/VirtualBox add the virtual disk as IDE (not SCSI/SATA/NVMe), then click Rescan.");
         }
         para(cx, 152, 40, WC_RED, "WARNING: everything on the selected disk will be erased.");
         break;
@@ -307,6 +308,14 @@ static int hit(int id, int x, int y)
     return b->w && b->enabled && x >= b->x && x < b->x + b->w && y >= b->y && y < b->y + b->h;
 }
 
+/* 复选框点击区域：方框 + 文字，整行都能点（比 14 px 的方框好点得多） */
+static int cb_hit(int x, int y)
+{
+    if (g_page != P_LICENSE || g_confirm_exit) return 0;
+    int cx = BANNER_W + 14, by = 36 + LIC_ROWS * 11 + 20;
+    return x >= cx - 2 && x < W - 14 && y >= by - 5 && y < by + 19;
+}
+
 static void key(int k)
 {
     if (g_confirm_exit) {
@@ -350,17 +359,17 @@ int main(int argc, char **argv)
                 int modal_ok = !g_confirm_exit || i == B_YES || i == B_NO;
                 if (modal_ok && hit(i, ev.a, ev.b)) { g_press = i; break; }
             }
-            if (g_press < 0 && g_page == P_LICENSE && !g_confirm_exit) {
-                int cx = BANNER_W + 14, by = 36 + LIC_ROWS * 11 + 20;
-                if (ev.a >= cx && ev.a < cx + 260 && ev.b >= by - 2 && ev.b < by + 16) { g_accept = !g_accept; logf("accept", g_accept); }
-            }
+            g_cb_down = (g_press < 0 && cb_hit(ev.a, ev.b));
         } else if (ev.type == WE_MOUSE_UP) {
             int p = g_press;
             g_press = -1;
             if (p >= 0 && hit(p, ev.a, ev.b)) press_btn(p);
+            else if (g_cb_down && cb_hit(ev.a, ev.b)) { g_accept = !g_accept; logf("accept", g_accept); }   /* 松开时才切换：按住/重复的按下事件不会反复翻转 */
+            g_cb_down = 0;
         } else if (ev.type == WE_MOUSE_MOVE) {
-            if (g_press >= 0 && !(ev.c & 1)) g_press = -1;
-        }
+            if (!(ev.c & 1)) { g_press = -1; g_cb_down = 0; }
+            if (g_press < 0) continue;                    /* 单纯移动鼠标：不重画，免得闪 */
+        } else if (ev.type == WE_NONE) continue;          /* 轮询超时：没有变化 */
         if (!g_quit) redraw();
     }
     win_close();

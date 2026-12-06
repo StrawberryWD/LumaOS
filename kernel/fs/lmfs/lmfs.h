@@ -290,6 +290,12 @@ typedef struct {
 } lmfs_fsck_report_t;
 int lmfs_fsck(lmfs_fs_t *fs, lmfs_fsck_report_t *out);
 
+/* DAY88: lmfs_mkfs.c —— 内核里格式化 LMFS 卷（tools/mkfs.lmfs 的移植，给安装器用）。
+ * lmfs_default_inodes(total_sectors)：按容量挑 inode 数（约每 8 KiB 一个，256..16384，16 的倍数）。
+ * lmfs_format(dev, vol_lba, total_sectors, inode_count)：成功 0；卷太小 -2；写盘失败 -1。格式化后用 lmfs_mount() 挂载。 */
+uint32_t lmfs_default_inodes(uint32_t total_sectors);
+int lmfs_format(block_device_t *dev, uint32_t vol_lba, uint32_t total_sectors, uint32_t inode_count);
+
 /* DAY67: 目录按序号取第 index 个有效项（跳过空闲槽位，包含 "." 和 ".."）。
  * 成功 0；index 超出末尾返回 1（不是错误）；读盘失败/不是目录 -1。
  * 取代 Day 34 的“一次最多 32 项”：lmfs_vfs 的 readdir 不再截断大目录。 */

@@ -34,8 +34,11 @@ int diskctl_write(int idx, uint32_t lba, uint32_t count, const void *buf);
  *   SETUP_OP_WRITE_MBR 用光盘 BOOT/MBR.BIN 的引导代码 + 按 PLAN 生成的分区表（类型 0x4C、Active）写 LBA 0，并读回比对 */
 #define SETUP_OP_PLAN       1
 #define SETUP_OP_WRITE_MBR  2
+#define SETUP_OP_FORMAT     3       /* DAY88: 按 PLAN 格式化目标分区为 LMFS，挂载并 fsck；0 = 全部干净 */
 #define DISK_PART_START     2048u
 #define DISK_PART_MIN       32768u     /* 16 MiB */
 int diskctl_plan(uint32_t *start, uint32_t *count);
 int diskctl_write_mbr(void);
+int diskctl_format(void);        /* DAY88 */
+void *diskctl_target(void);      /* DAY89: 格式化后挂载好的目标卷 lmfs_fs_t*（没有则 NULL） */
 #endif

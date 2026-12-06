@@ -19,6 +19,7 @@ os.makedirs("build-text", exist_ok=True)
 HD = "build-text/d86b-blank.img"
 with open(HD, "wb") as f: f.truncate(131072 * 512)
 def grab(g, name):
+    move_to(g, 760, 430); time.sleep(0.3)             # park the mouse outside the window so the cursor never shows up in comparisons
     p = "build-text/d86b-%s.png" % name; g.png(p); return Image.open(p).convert("RGB")
 def diff(a, b):
     # ignore the bottom button strip (mouse cursor / hover) of the wizard window
@@ -59,6 +60,14 @@ try:
     click(g, cx + 134 + 6, cy + 36 + 12 * 11 + 20 + 6, wait=1.0)
     p2c = grab(g, "p2-license-accepted")
     check("ticking 'I accept' changes the page", diff(p2, p2c) > 20)
+    # the whole row (box + text) is clickable and one click = exactly one toggle (no flicker / double toggle)
+    LBL = (cx + 134 + 150, cy + 36 + 12 * 11 + 20 + 6)
+    click(g, *LBL, wait=1.0)
+    check("clicking the label un-ticks it (once)", diff(grab(g, "p2-unticked"), p2) < 20)
+    click(g, *LBL, wait=1.0)
+    check("clicking the label ticks it again (once)", diff(grab(g, "p2-reticked"), p2c) < 20)
+    time.sleep(1.0)
+    check("the state is stable (no flicker): two frames 1 s apart are identical", diff(grab(g, "p2-s1"), grab(g, "p2-s2")) < 5)
     click(g, *NEXT, wait=1.0)
     p3 = grab(g, "p3-disk")
     check("Next -> Select disk page", diff(p2c, p3) > 500)
@@ -77,7 +86,7 @@ try:
     click(g, *CANCEL, wait=1.0)
     pc = grab(g, "cancel")
     check("Cancel asks for confirmation", diff(pc, p1) > 300)
-    g.key("esc"); time.sleep(1.0)
+    g.send("sendkey esc", 0.2); time.sleep(1.0)      # raw key: g.key() would lazily open a Terminal with Ctrl+T first
     check("Esc answers No: back on the Welcome page", diff(grab(g, "after-esc"), p1) < 20 and uw_count(g) == 1)
     click(g, *CANCEL, wait=1.0)
     click(g, cx + 240 - 81 + 37, cy + 178 + 11, wait=1.0)      # Yes

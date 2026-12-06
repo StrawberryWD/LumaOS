@@ -333,6 +333,7 @@ static int32_t sys_setup_op(uint32_t op, uint32_t arg, uint32_t a3, uint32_t a4,
         memcpy((void *)(uintptr_t)arg, out, sizeof out);
         return 0; }
     case SETUP_OP_WRITE_MBR: return diskctl_write_mbr();
+    case SETUP_OP_FORMAT:    return diskctl_format();
     default: return -LUMA_EINVAL;
     }
 }

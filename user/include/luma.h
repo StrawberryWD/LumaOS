@@ -266,6 +266,7 @@ int disk_write(int idx, unsigned lba, unsigned count, const void *buf);
 /* DAY87：安装器高层操作（只有 Live 模式）。SETUP_OP_PLAN：arg = unsigned[2]{起点, 扇区数}；SETUP_OP_WRITE_MBR：写引导扇区 + 分区表 */
 #define SETUP_OP_PLAN      1
 #define SETUP_OP_WRITE_MBR 2
+#define SETUP_OP_FORMAT    3      /* DAY88：把计划的分区格式化为 LMFS（挂载 + fsck） */
 int setup_op(int op, void *arg);
 #define WC_BLACK 0
 #define WC_BLUE 1
