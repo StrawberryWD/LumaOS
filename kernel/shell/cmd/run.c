@@ -43,6 +43,8 @@
 #include "../../exec/elf_run.h"
 #include "../../lib/string.h"
 #include "../shell.h"
+#include "../../proc/proc.h"
+#include "../../mm/aspace.h"
 
 static void put_sdec(terminal_t *t, int v, unsigned char color)
 {
@@ -153,6 +155,19 @@ void cmd_run(terminal_t *t, int argc, char **argv)
     } else if (shell_resolve_path(prog, path_buf, sizeof(path_buf)) != 0) {
         terminal_puts(t, "run: no mount-slot given and no "
                          "current filesystem mounted\n", TERM_COL_ERROR);
+        return;
+    }
+
+    /* DAY90b: 已经有用户程序在跑（比如开着 Explorer，我们是在它的 WIN_EVENT 里处理终端命令）时，不能再“嵌套” elf_exec：
+     * 嵌套的 elf_exec 结束时会把页目录换成内核的、并清掉外层程序的 fd / 窗口，外层从系统调用返回时就在错误的地址空间里取指
+     * （QEMU 里只是被杀掉，真 CPU/VMware 上是三重错误）。改成和 Dock 启动一样：并行 spawn 一个新进程，不冻住、不破坏外层。 */
+    if (aspace_current() != (aspace_t *)0) {
+        const char *cl = shell_cmdline_args();
+        if (proc_spawn(cl) >= 0) {
+            terminal_puts(t, "started in parallel\n", TERM_COL_DEFAULT);
+            return;
+        }
+        terminal_puts(t, "run: another program is running and no process slot is free\n", TERM_COL_ERROR);
         return;
     }
 

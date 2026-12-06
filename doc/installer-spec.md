@@ -109,3 +109,4 @@ Ring 3 程序不能直接 `out` IDE 端口，新增受限系统调用（号接�
 - 默认 `PATH` 末尾加入 `HD0/System/Sys:HD0/System/SysApp:HD0/Public/App`（`ENV_VAL_MAX` 128→256）。
 - 安装态启动 `hdroot_init()`：读 LBA 1030 安装记录 + MBR 分区，挂载为 `HD0`，跳过会写盘的夹具自测。
 - 向导第 5 阶段调 `SETUP_OP_BOOT`；完成页 Finish 调 `SETUP_OP_REBOOT`。
+- Day 90b 修复：①用户态 `getenv` 缓冲 128→256（PATH 变长后 Explorer 报 “textpad.sw not found in PATH”）；②已有用户程序（如 Explorer）在跑时，终端 `run` 不再嵌套 `elf_exec`（会把 CR3 换成内核页目录并清掉外层 fd/窗口 → VMware 三重错误），改为 `proc_spawn` 并行启动；测试 `tests/day90c_test_nested.py`。

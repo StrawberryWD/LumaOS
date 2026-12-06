@@ -84,7 +84,7 @@ int win_event(luma_wevent_t *ev, int flags)        { return ret_errno(luma_sysca
 
 char *getenv(const char *name)
 {
-    static char buf[128];
+    static char buf[256];
     return ret_errno(luma_syscall3(SYS_GETENV, (int)name, (int)buf, (int)sizeof buf)) < 0 ? 0 : buf;
 }
 int setenv(const char *name, const char *value, int overwrite)
