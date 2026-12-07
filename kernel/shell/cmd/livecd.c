@@ -6,6 +6,7 @@
 #include "../../core/bootinfo.h"
 #include "../../core/live.h"
 #include "../../core/config.h"
+#include "../../lib/font24.h"
 #include "../../drivers/block/atapi.h"
 #include "../../fs/vfs/vfs.h"
 #include "../shell.h"
@@ -73,6 +74,13 @@ void cmd_font(terminal_t *t, int argc, char **argv)
     terminal_puts(t, b, TERM_COL_DEFAULT);
     snprintf(b, sizeof b, "Checksum    : 0x%08X\n", font_checksum());
     terminal_puts(t, b, TERM_COL_DEFAULT);
+    /* DAY93: the 24-dot Chinese fonts */
+    if (font24_ready()) {
+        snprintf(b, sizeof b, "Font24      : %s\n", font24_source());
+        terminal_puts(t, b, TERM_COL_INFO);
+        snprintf(b, sizeof b, "  asc24 12x24 (256), hzk24 24x24 (GB2312 94x94), checksum 0x%08X\n", font24_checksum());
+        terminal_puts(t, b, TERM_COL_DEFAULT);
+    } else terminal_puts(t, "Font24      : not loaded\n", TERM_COL_ERROR);
 }
 
 /* `config`: what ETC/LUMAOS.CFG said */

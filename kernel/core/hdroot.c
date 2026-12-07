@@ -4,6 +4,7 @@
 #include "kernel.h"
 #include "config.h"
 #include "../lib/string.h"
+#include "../lib/font24.h"
 #include "../drivers/block/block.h"
 #include "../drivers/block/ide.h"
 #include "../drivers/block/mbr.h"
@@ -52,6 +53,9 @@ int hdroot_init(void)
     if (fn < 0) console_write_color("[hd]   font: System/Fonts/sys8x8.fnt missing - built-in font stays\n", COLOR_WARNING);
     else if (font_load(fbuf, (unsigned)fn, "HD0/System/Fonts/sys8x8.fnt") != 0) console_write_color("[hd]   font: invalid LFNT - built-in font stays\n", COLOR_ERROR);
     else printf("[hd]   font: loaded %d bytes from HD0/System/Fonts/sys8x8.fnt (checksum 0x%08X)\n", fn, font_checksum());
+    int f24 = font24_load_hd(lf);
+    if (f24 < 0) printf("[hd]   font24: System/Fonts/asc24.bin + hzk24.bin.0-3 not usable (err %d) - 8x8 font only\n", f24);
+    else printf("[hd]   font24: asc24+hzk24 loaded from HD0/System/Fonts (checksum 0x%08X)\n", font24_checksum());
     static char cbuf[2048];
     int cn = lmfs_read_path(lf, "System/Etc/lumaos.cfg", cbuf, sizeof cbuf);
     if (cn < 0) console_write_color("[hd]   config: System/Etc/lumaos.cfg missing - defaults\n", COLOR_WARNING);

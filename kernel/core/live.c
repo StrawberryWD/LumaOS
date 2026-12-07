@@ -10,6 +10,7 @@
 #include "../fs/iso9660/iso9660.h"
 #include "config.h"
 #include "../gui/gui.h"
+#include "../lib/font24.h"
 
 #define RAMDISK_BASE 0x00600000u        /* free hole: 0x500000 terminal pool ends 0x58A000, PMM starts 0x800000 */
 #define RAMDISK_MAX  0x00200000u        /* 2 MB */
@@ -70,6 +71,10 @@ int live_init(void)
             } else {
                 printf("[live] font: loaded %d bytes from CD0/FONTS/SYS8X8.FNT (checksum 0x%08X)\n", fn, font_checksum());
             }
+            /* DAY93: the 24-dot Chinese fonts (asc24 + hzk24, 648 KB) into the font arena */
+            int f24 = font24_load_cd();
+            if (f24 < 0) printf("[live] font24: FONTS/ASC24.BIN + HZK24.BIN not usable (err %d) - 8x8 font only\n", f24);
+            else printf("[live] font24: asc24+hzk24 loaded from CD0/FONTS (checksum 0x%08X)\n", font24_checksum());
             /* ... and the configuration */
             static char cbuf[2048];
             int cn = iso9660_read_file("ETC/LUMAOS.CFG", cbuf, sizeof cbuf);
