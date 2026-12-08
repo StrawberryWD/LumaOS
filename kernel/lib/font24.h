@@ -25,4 +25,10 @@ int         font24_load_hd(lmfs_fs_t *lf);
 int         font24_ready(void);                   /* 1 once both files are in the arena */
 unsigned    font24_checksum(void);                /* FNV-1a-32 over asc24 + hzk24 (tools/mkfont24.py --check prints crc32 of each) */
 const char *font24_source(void);
+
+/* DAY94: glyph lookup. cp = Unicode code point. ASCII (32..126) -> asc24 (12x24); GB2312 characters (hanzi, full-width
+ * punctuation, symbols; ~7400) -> hzk24 (24x24). bits = rows of ceil(w/8) bytes, MSB = leftmost pixel. */
+typedef struct { int w, h, bytes_per_row; const uint8_t *bits; } glyph24_t;
+int      font_get_glyph(uint32_t cp, glyph24_t *g);    /* 0 = found, -1 = not available (font not loaded / no such glyph) */
+uint32_t font_utf8_next(const char **s);                /* decode one UTF-8 character and advance; invalid bytes decode as U+FFFD; 0 at end */
 #endif

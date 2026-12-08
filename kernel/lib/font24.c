@@ -75,3 +75,44 @@ int font24_load_hd(lmfs_fs_t *lf)
 int         font24_ready(void)    { return g_ready; }
 unsigned    font24_checksum(void) { return g_sum; }
 const char *font24_source(void)   { return g_src; }
+
+/* ---- DAY94: glyph lookup --------------------------------------------------------------------------------------- */
+#include "gb2312.h"
+
+int font_get_glyph(uint32_t cp, glyph24_t *g)
+{
+    if (!g_ready) return -1;
+    if (cp >= 32 && cp <= 126) {
+        g->w = 12; g->h = 24; g->bytes_per_row = 2; g->bits = asc_base() + cp * 48u;
+        return 0;
+    }
+    if (cp < 0x80 || cp > 0xFFFF) return -1;
+    int lo = 0, hi = GB2312_COUNT - 1;
+    while (lo <= hi) {                                    /* binary search in the sorted Unicode column */
+        int mid = (lo + hi) / 2;
+        if (gb2312_uni[mid] == cp) {
+            g->w = 24; g->h = 24; g->bytes_per_row = 3; g->bits = hzk_base() + (uint32_t)gb2312_idx[mid] * 72u;
+            return 0;
+        }
+        if (gb2312_uni[mid] < cp) lo = mid + 1; else hi = mid - 1;
+    }
+    return -1;
+}
+
+uint32_t font_utf8_next(const char **sp)
+{
+    const uint8_t *s = (const uint8_t *)*sp;
+    if (!s[0]) return 0;
+    uint32_t c = s[0]; int n = 0;
+    if (c < 0x80) { *sp += 1; return c; }
+    else if ((c & 0xE0) == 0xC0) { c &= 0x1F; n = 1; }
+    else if ((c & 0xF0) == 0xE0) { c &= 0x0F; n = 2; }
+    else if ((c & 0xF8) == 0xF0) { c &= 0x07; n = 3; }
+    else { *sp += 1; return 0xFFFD; }
+    for (int i = 1; i <= n; i++) {
+        if ((s[i] & 0xC0) != 0x80) { *sp += i; return 0xFFFD; }   /* truncated sequence: consume what was there */
+        c = (c << 6) | (s[i] & 0x3F);
+    }
+    *sp += n + 1;
+    return c;
+}

@@ -168,6 +168,7 @@ void cmd_resolution(terminal_t *t, int argc, char **argv); /* DAY58b */
 void cmd_mounts(terminal_t *t, int argc, char **argv);     /* DAY62 */
 void cmd_cdinfo(terminal_t *t, int argc, char **argv);     /* DAY62 */
 void cmd_font(terminal_t *t, int argc, char **argv);       /* DAY63 */
+void cmd_glyph(terminal_t *t, int argc, char **argv);      /* DAY94 */
 void cmd_config(terminal_t *t, int argc, char **argv);     /* DAY63 */
 
 #endif

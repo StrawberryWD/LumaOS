@@ -7,6 +7,7 @@
 #include "../../core/live.h"
 #include "../../core/config.h"
 #include "../../lib/font24.h"
+#include "../../lib/string.h"
 #include "../../drivers/block/atapi.h"
 #include "../../fs/vfs/vfs.h"
 #include "../shell.h"
@@ -105,5 +106,54 @@ void cmd_config(terminal_t *t, int argc, char **argv)
     for (int i = 0; i < g_cfg.n_unknown; i++) {
         snprintf(b, sizeof b, "  unknown key   : %s\n", g_cfg.unknown[i]);
         terminal_puts(t, b, TERM_COL_ERROR);
+    }
+}
+
+/* DAY94 `glyph X` / `glyph U+4E2D` / `glyph 中` (UTF-8): print the glyph as '#' / '.' art. Needs the 24-dot fonts (see `font`). */
+void cmd_glyph(terminal_t *t, int argc, char **argv)
+{
+    terminal_newline(t);
+    if (argc < 2) { terminal_puts(t, "usage: glyph <char> | glyph U+<hex> | glyph -t\n", TERM_COL_ERROR); return; }
+    if (!strcmp(argv[1], "-t")) {                          /* self-test: UTF-8 decoder + every GB2312 table entry resolves to a glyph with pixels */
+        int bad = 0, n = 0;
+        const char *u1 = "A\xC2\xB7\xE4\xB8\xAD\xF0\x9F\x98\x80", *p = u1;       /* A  ·  中  U+1F600 */
+        uint32_t want[] = { 'A', 0xB7, 0x4E2D, 0x1F600, 0 };
+        for (int i = 0; i < 5; i++) { uint32_t c = font_utf8_next(&p); n++; if (c != want[i]) bad++; }
+        const char *u2 = "\xE4\xB8"; p = u2; n++; if (font_utf8_next(&p) != 0xFFFD) bad++;      /* truncated */
+        const char *u3 = "\xFF"; p = u3;          n++; if (font_utf8_next(&p) != 0xFFFD) bad++;   /* invalid lead byte */
+        int found = 0, blank = 0;
+        for (uint32_t cp = 0x80; cp < 0x10000; cp++) {
+            glyph24_t g;
+            if (font_get_glyph(cp, &g) != 0) continue;
+            found++;
+            int any = 0; for (int i = 0; i < g.h * g.bytes_per_row; i++) if (g.bits[i]) { any = 1; break; }
+            if (!any) blank++;
+        }
+        char b[96];
+        snprintf(b, sizeof b, "utf8 %d checks, %d bad; GB2312 glyphs found %d (blank %d)\n", n, bad, found, blank);
+        terminal_puts(t, b, bad ? TERM_COL_ERROR : TERM_COL_INFO);
+        return;
+    }
+    uint32_t cp = 0;
+    const char *a = argv[1];
+    if ((a[0] == 'U' || a[0] == 'u') && a[1] == '+') {
+        for (a += 2; *a; a++) {
+            int d = (*a >= '0' && *a <= '9') ? *a - '0' : (*a >= 'a' && *a <= 'f') ? *a - 'a' + 10 : (*a >= 'A' && *a <= 'F') ? *a - 'A' + 10 : -1;
+            if (d < 0) { terminal_puts(t, "glyph: bad hex code point\n", TERM_COL_ERROR); return; }
+            cp = cp * 16 + (uint32_t)d;
+        }
+    } else { const char *p = a; cp = font_utf8_next(&p); }
+    glyph24_t g;
+    if (font_get_glyph(cp, &g) != 0) { terminal_puts(t, "glyph: not available (fonts not loaded, or no such character in asc24/GB2312)\n", TERM_COL_ERROR); return; }
+    char b[64];
+    snprintf(b, sizeof b, "U+%04X  %dx%d\n", (unsigned)cp, g.w, g.h);
+    terminal_puts(t, b, TERM_COL_INFO);
+    int y0 = 0, y1 = g.h;                                  /* optional 3rd argument: 0 = upper half, 1 = lower half (the console has only 25 lines) */
+    if (argc >= 3) { if (argv[2][0] == '0') y1 = g.h / 2; else y0 = g.h / 2; }
+    for (int y = y0; y < y1; y++) {
+        char row[40]; int n = 0;
+        for (int x = 0; x < g.w; x++) row[n++] = (g.bits[y * g.bytes_per_row + x / 8] >> (7 - (x & 7))) & 1 ? '#' : '.';
+        row[n++] = '\n'; row[n] = 0;
+        terminal_puts(t, row, TERM_COL_DEFAULT);
     }
 }

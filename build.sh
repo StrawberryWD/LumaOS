@@ -630,6 +630,7 @@ cc_compile kernel/lib/string.c  string
 cc_compile kernel/lib/printf.c  printf
 cc_compile kernel/lib/font.c    font
 cc_compile kernel/lib/font24.c  font24          # DAY93
+cc_compile kernel/lib/gb2312_table.c gb2312_table  # DAY94
 
 echo "[ld]   linking..."
 $LD -m elf_i386 -Ttext "$KERNEL_BASE" -Tbss "$KERNEL_BSS" \
@@ -668,7 +669,7 @@ $LD -m elf_i386 -Ttext "$KERNEL_BASE" -Tbss "$KERNEL_BSS" \
     "$BUILD/elf_exec.o" "$BUILD/cmd_run.o" \
     "$BUILD/syscall.o" "$BUILD/cmd_sysstat.o" \
     "$BUILD/paging.o" "$BUILD/elf_fault.o" "$BUILD/urt.o" "$BUILD/urt_asm.o" "$BUILD/dfault.o" "$BUILD/pmm.o" "$BUILD/aspace.o" "$BUILD/cmd_pginfo.o" "$BUILD/cmd_resolution.o" "$BUILD/cmd_fstress.o" "$BUILD/cmd_df.o" "$BUILD/cmd_errno.o" "$BUILD/cmd_fsck.o" "$BUILD/cmd_lmfsbench.o" "$BUILD/cmd_fatcache.o" \
-    "$BUILD/string.o" "$BUILD/printf.o" "$BUILD/font.o" "$BUILD/font24.o" \
+    "$BUILD/string.o" "$BUILD/printf.o" "$BUILD/font.o" "$BUILD/font24.o" "$BUILD/gb2312_table.o" \
     -o "$BUILD/kernel.elf" || die "link"
 
 $OBJCOPY -O binary "$BUILD/kernel.elf" "$BUILD/kernel.bin" || die "objcopy"

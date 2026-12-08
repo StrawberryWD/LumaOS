@@ -120,6 +120,7 @@ void shell_init(void) {
     shell_register("mounts",   "List the VFS mount table",                 cmd_mounts);   /* DAY62 */
     shell_register("cdinfo",   "Boot medium, boot info and CD-ROM drives", cmd_cdinfo);   /* DAY62 */
     shell_register("font",     "Show where the font came from",            cmd_font);     /* DAY63 */
+    shell_register("glyph",    "Dump a 24-dot glyph: glyph A | glyph U+4E2D", cmd_glyph);    /* DAY94 */
     shell_register("fstress",  "File system stress test (create/write/read/verify)", cmd_fstress);  /* DAY64 */
     shell_register("fatcache", "Show/toggle the FAT table sector cache",    cmd_fatcache); /* DAY65 */
     shell_register("fatbench", "Benchmark FAT reads with cache off/on",    cmd_fatbench); /* DAY65 */

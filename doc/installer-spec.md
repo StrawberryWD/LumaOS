@@ -122,3 +122,9 @@ Ring 3 程序不能直接 `out` IDE 端口，新增受限系统调用（号接�
 - `kernel/lib/font24.c/h`：`font24_load_cd()`（光盘 `FONTS/ASC24.BIN` + `HZK24.BIN`，按 64 KB 块读入）、`font24_load_hd()`（`System/Fonts/asc24.bin` + `hzk24.bin.0..3`，按段拼接），加载后校验（`A`、`中` 有点阵，空格为空）并计算 FNV-1a 校验和；`font` 命令显示 `Font24` 与校验和。
 - 字库放在固定内存区（arena）`0x00800000..0x008A8000`（672 KB，低于 16 MB，所有进程页目录里都恒等映射，GUI 在任何进程运行时都能读）；页框池 `PMM_BASE` 因此从 `0x800000` 移到 `0x8A8000`，页框总数 2048 → 1880（`day54/day76` 里的数字同步改了）。
 - 最小内存：QEMU `-m 32` 已验证（光盘启动）。
+
+## 12. Day 94：`font_get_glyph()`
+- `font_get_glyph(cp, &g)`：Unicode 码点 → `glyph24_t{w,h,bytes_per_row,bits}`。ASCII 32..126 取 asc24（12×24）；GB2312 字符（7445 个：汉字、全角标点、符号）取 hzk24（24×24）；其他返回 -1（调用方以后画“缺字框”）。
+- Unicode → GB2312 区位索引表由 `tools/mkgbtable.py` 生成 `kernel/lib/gb2312_table.c`（按 Unicode 排序，二分查找）。
+- `font_utf8_next()`：UTF-8 解码（非法/截断序列 → U+FFFD）。
+- 调试命令：`glyph A`、`glyph U+4E2D [0|1]`（0 = 上半、1 = 下半，控制台只有 25 行）、`glyph -t`（自检：UTF-8 解码 + 全部 7445 个表项都能取到字形；唯一的空白字形是 U+3000 全角空格）。

@@ -32,7 +32,7 @@ KEYMAP.update({".": "dot", "/": "slash", " ": "spc", "_": "shift-minus",
                "-": "minus", "=": "equal", '"': "shift-apostrophe", ",": "comma", "\\": "backslash",
                ";": "semicolon", "'": "apostrophe", ">": "shift-dot",
                "$": "shift-4", "{": "shift-bracket_left", "}": "shift-bracket_right", "[": "bracket_left",
-               "]": "bracket_right", ":": "shift-semicolon"})
+               "]": "bracket_right", ":": "shift-semicolon", "+": "shift-equal", "~": "shift-grave_accent"})
 KEYMAP.update({c.upper(): "shift-" + c for c in "abcdefghijklmnopqrstuvwxyz"})   # DAY77c: 大写字母（环境变量名）
 
 # terminal_t layout (kernel/gui/gui.h): lines[400] of
