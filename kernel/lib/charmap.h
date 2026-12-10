@@ -14,5 +14,5 @@ static inline int charmap_lookup(const charmap_t *m, unsigned cp)      /* glyph 
     return g - 1;
 }
 extern const charmap_t charmap_gb2312;
-/* Traditional Chinese: `python3 tools/mkcharmap.py big5` + a hzk24t.bin, then add one charset entry in font24.c */
+extern const charmap_t charmap_big5;     /* Traditional Chinese, glyph index = rank by code point (hzk24t.bin) */
 #endif

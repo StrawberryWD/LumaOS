@@ -77,7 +77,7 @@ void cmd_font(terminal_t *t, int argc, char **argv)
     terminal_puts(t, b, TERM_COL_DEFAULT);
     /* DAY93: the 24-dot Chinese fonts */
     if (font24_ready()) {
-        snprintf(b, sizeof b, "Font24      : %s\n", font24_source());
+        snprintf(b, sizeof b, "Font24      : %s [%s]\n", font24_source(), font24_charset());
         terminal_puts(t, b, TERM_COL_INFO);
         snprintf(b, sizeof b, "  asc24 proportional x24, hzk24 24x24 (GB2312 94x94), checksum 0x%08X\n", font24_checksum());
         terminal_puts(t, b, TERM_COL_DEFAULT);
@@ -156,4 +156,18 @@ void cmd_glyph(terminal_t *t, int argc, char **argv)
         row[n++] = '\n'; row[n] = 0;
         terminal_puts(t, row, TERM_COL_DEFAULT);
     }
+}
+
+/* DAY96 `lang` / `lang zh-CN` / `lang zh-TW`: show or switch the 24-dot CJK font (Simplified GB2312 / Traditional Big5). */
+void cmd_lang(terminal_t *t, int argc, char **argv)
+{
+    terminal_newline(t);
+    char b[96];
+    if (argc >= 2) {
+        int r = font24_select(argv[1]);
+        if (r == -2) { terminal_puts(t, "lang: unknown language (zh-CN | zh-TW)\n", TERM_COL_ERROR); return; }
+        if (r < 0)   { snprintf(b, sizeof b, "lang: cannot load the font (error %d), keeping the old one\n", r); terminal_puts(t, b, TERM_COL_ERROR); return; }
+    }
+    snprintf(b, sizeof b, "language: %s  (font checksum 0x%08x)\n", font24_charset(), font24_checksum());
+    terminal_puts(t, b, TERM_COL_INFO);
 }

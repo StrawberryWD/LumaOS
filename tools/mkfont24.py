@@ -12,9 +12,11 @@ Formats (the classic Chinese DOS-era layout, so any ASC24/HZK24 file can be drop
 ASCII and Chinese bitmaps rendered from Noto Sans CJK SC (Simplified Chinese forms) and thresholded to 1 bit; the fonts are open source
 (SIL Open Font License 1.1), see resources/fonts/README.txt."""
 import argparse, os, sys, zlib
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from PIL import Image, ImageDraw, ImageFont
 
 NOTO = "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc"
+TC_INDEX = 3                                  # Traditional (Taiwan) glyph forms
 SC_INDEX = 2                                  # collection order: JP KR SC TC HK
 ASC_BYTES, HZK_BYTES = 256 + 256 * 72, 94 * 94 * 72
 THRESH = 112
@@ -56,6 +58,14 @@ def build(path_ttc=NOTO):
     return bytes(asc), bytes(hzk)
 
 def ascii_width(asc, c): return asc[c]
+def build_traditional(path_ttc=NOTO):
+    """hzk24t.bin: 13706 Big5 characters in code point order (index = rank, see tools/mkcharmap.py), 72 B each = 986832 B."""
+    import mkcharmap
+    ent = mkcharmap.entries("big5"); font = ImageFont.truetype(path_ttc, 24, index=TC_INDEX)
+    out = bytearray(len(ent) * 72)
+    for cp, rank in ent.items(): out[rank * 72:(rank + 1) * 72] = pack(render(font, chr(cp), 24, 24, 21), 24, 24, 3)
+    return bytes(out)
+
 def glyph_ascii(asc, c):          # rows as binary strings of the glyph's own width
     w = asc[c]
     return [format(int.from_bytes(asc[256 + c * 72 + r * 3:256 + c * 72 + r * 3 + 3], "big") >> (24 - w), "0%db" % w) for r in range(24)]
@@ -72,9 +82,12 @@ def check(d):
     print("hzk24.bin %d B crc32 %08X" % (len(hzk), zlib.crc32(hzk)))
 
 if __name__ == "__main__":
-    ap = argparse.ArgumentParser(); ap.add_argument("-o"); ap.add_argument("--check"); ap.add_argument("--show")
+    ap = argparse.ArgumentParser(); ap.add_argument("-o"); ap.add_argument("--check"); ap.add_argument("--show"); ap.add_argument("--traditional", action="store_true")
     a = ap.parse_args()
-    if a.o:
+    if a.o and a.traditional:
+        os.makedirs(a.o, exist_ok=True); t = build_traditional(); open(os.path.join(a.o, "hzk24t.bin"), "wb").write(t)
+        print("hzk24t.bin %d B crc32 %08X" % (len(t), zlib.crc32(t)))
+    elif a.o:
         os.makedirs(a.o, exist_ok=True); asc, hzk = build()
         open(os.path.join(a.o, "asc24.bin"), "wb").write(asc); open(os.path.join(a.o, "hzk24.bin"), "wb").write(hzk)
         check(a.o)

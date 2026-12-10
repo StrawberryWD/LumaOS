@@ -6,48 +6,27 @@
 #include "../fs/lmfs/lmfs.h"
 
 static int  g_ready;
-static char g_src[40] = "(not loaded)";
+static char g_src[48] = "(not loaded)";
 static unsigned g_sum;
+
+/* Charsets: each = Unicode map (tools/mkcharmap.py) + the CJK font file(s). Both fonts are on the media; only the ACTIVE one is in RAM
+ * (arena = asc24 + the bigger font), `font24_select()` swaps it. */
+#include "charmap.h"
+typedef struct { const char *id; const charmap_t *map; const char *cd_name, *hd_name; uint32_t glyphs; } charset_t;
+static const charset_t g_sets[] = {
+    { "zh-CN", &charmap_gb2312, "FONTS/HZK24.BIN",  "System/Fonts/hzk24.bin",  94 * 94 },
+    { "zh-TW", &charmap_big5,   "FONTS/HZK24T.BIN", "System/Fonts/hzk24t.bin", 13706 },
+};
+#define N_SETS ((int)(sizeof g_sets / sizeof g_sets[0]))
+static int g_set;                                        /* active charset index */
+static const charmap_t *g_cjk = &charmap_gb2312;
+static int g_medium;                                     /* 0 none, 1 CD0, 2 HD0 */
+static lmfs_fs_t *g_lf;
 
 static uint8_t *asc_base(void) { return (uint8_t *)(uintptr_t)FONT24_ARENA; }
 static uint8_t *hzk_base(void) { return (uint8_t *)(uintptr_t)(FONT24_ARENA + ASC24_BYTES); }
 
 static int nonblank(const uint8_t *p, unsigned n) { for (unsigned i = 0; i < n; i++) if (p[i]) return 1; return 0; }
-
-/* the loaded data must really look like the two fonts: 'A' and the GB2312 character 中 (D6D0) have pixels, the space is blank */
-static int validate(void)
-{
-    if (!asc_base()['A'] || !asc_base()[' '] || !nonblank(asc_base() + 256 + 'A' * 72, 72) || nonblank(asc_base() + 256 + ' ' * 72, 72)) return -1;
-    if (!nonblank(hzk_base() + ((0xD6 - 0xA1) * 94 + (0xD0 - 0xA1)) * 72, 72)) return -1;
-    return 0;
-}
-
-static void finish(const char *src)
-{
-    unsigned h = 2166136261u;
-    const uint8_t *a = asc_base();
-    for (unsigned i = 0; i < ASC24_BYTES + HZK24_BYTES; i++) h = (h ^ a[i]) * 16777619u;   /* arena is contiguous: asc then hzk */
-    g_sum = h;
-    strncpy(g_src, src, sizeof g_src - 1); g_src[sizeof g_src - 1] = 0;
-    g_ready = 1;
-}
-
-int font24_load_cd(void)
-{
-    g_ready = 0;
-    if (iso9660_read_file("FONTS/ASC24.BIN", asc_base(), ASC24_BYTES) != (int)ASC24_BYTES) return -1;
-    iso_entry_t e;
-    if (iso9660_lookup("FONTS/HZK24.BIN", &e) != 0 || e.size != HZK24_BYTES) return -2;
-    for (uint32_t pos = 0; pos < HZK24_BYTES; ) {
-        uint32_t n = HZK24_BYTES - pos < 65536u ? HZK24_BYTES - pos : 65536u;
-        int r = iso9660_read(&e, pos, hzk_base() + pos, n);
-        if (r != (int)n) return -3;
-        pos += n;
-    }
-    if (validate() != 0) return -4;
-    finish("CD0/FONTS/ASC24.BIN+HZK24.BIN");
-    return 0;
-}
 
 /* read a whole LMFS file of exactly `want` bytes into buf */
 static int read_exact(lmfs_fs_t *fs, const char *path, void *buf, uint32_t want)
@@ -58,31 +37,92 @@ static int read_exact(lmfs_fs_t *fs, const char *path, void *buf, uint32_t want)
     return lmfs_read(fs, ino, buf, want, 0) == (int)want ? (int)want : -1;
 }
 
-int font24_load_hd(lmfs_fs_t *lf)
+/* the loaded data must really look like the fonts: 'A' has pixels, the space is blank, and 中 (U+4E2D, in both charsets) has pixels */
+static int validate(const charset_t *cs)
 {
-    g_ready = 0;
-    if (read_exact(lf, "System/Fonts/asc24.bin", asc_base(), ASC24_BYTES) != (int)ASC24_BYTES) return -1;
-    char nm[] = "System/Fonts/hzk24.bin.0";
-    for (uint32_t part = 0; part < HZK24_PARTS; part++) {
-        nm[sizeof nm - 2] = (char)('0' + part);
-        if (read_exact(lf, nm, hzk_base() + part * HZK24_PART_BYTES, HZK24_PART_BYTES) != (int)HZK24_PART_BYTES) return -2 - (int)part;
-    }
-    if (validate() != 0) return -7;
-    finish("HD0/System/Fonts/asc24.bin+hzk24.bin.0-3");
+    if (!asc_base()['A'] || !asc_base()[' '] || !nonblank(asc_base() + 256 + 'A' * 72, 72) || nonblank(asc_base() + 256 + ' ' * 72, 72)) return -1;
+    int gi = charmap_lookup(cs->map, 0x4E2D);
+    if (gi < 0 || (uint32_t)gi >= cs->glyphs || !nonblank(hzk_base() + (uint32_t)gi * 72, 72)) return -1;
     return 0;
 }
+
+static void finish(const char *src, const charset_t *cs)
+{
+    unsigned h = 2166136261u;
+    const uint8_t *a = asc_base();
+    for (unsigned i = 0; i < ASC24_BYTES + cs->glyphs * 72u; i++) h = (h ^ a[i]) * 16777619u;   /* arena is contiguous: asc then hzk */
+    g_sum = h;
+    strncpy(g_src, src, sizeof g_src - 1); g_src[sizeof g_src - 1] = 0;
+    g_cjk = cs->map; g_ready = 1;
+}
+
+/* the CJK font of charset `cs` from the current medium */
+static int load_hzk(const charset_t *cs)
+{
+    uint32_t total = cs->glyphs * 72u;
+    if (g_medium == 1) {
+        iso_entry_t e;
+        if (iso9660_lookup(cs->cd_name, &e) != 0 || e.size != total) return -2;
+        for (uint32_t pos = 0; pos < total; ) {
+            uint32_t n = total - pos < 65536u ? total - pos : 65536u;
+            if (iso9660_read(&e, pos, hzk_base() + pos, n) != (int)n) return -3;
+            pos += n;
+        }
+    } else {            /* HD0: LMFS 1.0 files max 264 KB, the installer splits a font into name.0 .. name.N of HZK24_PART_BYTES (the last one shorter) */
+        char nm[48]; size_t l = strlen(cs->hd_name);
+        memcpy(nm, cs->hd_name, l);
+        nm[l] = '.'; nm[l + 2] = 0;
+        for (uint32_t part = 0, pos = 0; pos < total; part++, pos += HZK24_PART_BYTES) {
+            uint32_t n = total - pos < HZK24_PART_BYTES ? total - pos : HZK24_PART_BYTES;
+            nm[l + 1] = (char)('0' + part);
+            if (read_exact(g_lf, nm, hzk_base() + pos, n) != (int)n) return -2 - (int)part;
+        }
+    }
+    return validate(cs);
+}
+
+int font24_load_cd(void)
+{
+    g_ready = 0; g_medium = 1; g_set = 0;
+    if (iso9660_read_file("FONTS/ASC24.BIN", asc_base(), ASC24_BYTES) != (int)ASC24_BYTES) return -1;
+    int r = load_hzk(&g_sets[0]);
+    if (r < 0) return r;
+    finish("CD0/FONTS (zh-CN)", &g_sets[0]);
+    return 0;
+}
+
+int font24_load_hd(lmfs_fs_t *lf)
+{
+    g_ready = 0; g_medium = 2; g_lf = lf; g_set = 0;
+    if (read_exact(lf, "System/Fonts/asc24.bin", asc_base(), ASC24_BYTES) != (int)ASC24_BYTES) return -1;
+    int r = load_hzk(&g_sets[0]);
+    if (r < 0) return r;
+    finish("HD0/System/Fonts (zh-CN)", &g_sets[0]);
+    return 0;
+}
+
+/* switch the CJK charset ("zh-CN" Simplified / "zh-TW" Traditional): reloads the font file from the same medium. 0 = ok */
+int font24_select(const char *id)
+{
+    if (!g_medium) return -1;
+    for (int i = 0; i < N_SETS; i++) if (!strcmp(g_sets[i].id, id)) {
+        int was = g_ready; g_ready = 0;
+        int r = load_hzk(&g_sets[i]);
+        if (r < 0) { if (was && load_hzk(&g_sets[g_set]) == 0) g_ready = 1; return r; }   /* keep the old font on failure */
+        g_set = i;
+        finish(g_medium == 1 ? "CD0/FONTS" : "HD0/System/Fonts", &g_sets[i]);
+        { size_t n = strlen(g_src); memcpy(g_src + n, g_set ? " (zh-TW)" : " (zh-CN)", 9); }
+        return 0;
+    }
+    return -2;
+}
+const char *font24_charset(void) { return g_sets[g_set].id; }
 
 int         font24_ready(void)    { return g_ready; }
 unsigned    font24_checksum(void) { return g_sum; }
 const char *font24_source(void)   { return g_src; }
 
 /* ---- DAY94/95: glyph lookup ------------------------------------------------------------------------------------ */
-#include "charmap.h"
-
-/* the active CJK charset: Unicode -> glyph index in O(1) (two-level page table, tools/mkcharmap.py).  Traditional Chinese
- * later = another charmap_t + its own font file, selected here; nothing else in the lookup path changes. */
-static const charmap_t *g_cjk = &charmap_gb2312;
-
 int font_get_glyph(uint32_t cp, glyph24_t *g)
 {
     if (!g_ready) return -1;

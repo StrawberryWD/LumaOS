@@ -1,6 +1,6 @@
 /* kernel/lib/font24.h - LumaOS 5.1 - DAY93: the 24-dot Chinese bitmap fonts (asc24.bin + hzk24.bin) loaded into RAM.
  *
- * Where they live: a fixed arena [0x00800000, 0x008A8000) (672 KB, = the first 168 frames of the old 8 MB..16 MB
+ * Where they live: a fixed arena [0x00800000, 0x00900000) (1 MB, = the first 256 frames of the old 8 MB..16 MB
  * page-frame pool; pmm.h's PMM_BASE moved up by the same amount). The arena is below 16 MB, so it is identity-mapped in
  * every page directory and the GUI can read glyphs while any process is running. Layout:  [0, 12288) asc24.bin,
  * [12288, 12288+636192) hzk24.bin.
@@ -13,15 +13,16 @@
 #include <stdint.h>
 
 #define FONT24_ARENA        0x00800000u
-#define FONT24_ARENA_SIZE   0x000A8000u
+#define FONT24_ARENA_SIZE   0x00100000u   /* 1 MB: asc24 (18688) + the larger CJK font (hzk24t.bin 986832) */
 #define ASC24_BYTES         18688u        /* 256 width bytes + 256 glyphs x 72 B (proportional ASCII, lambda x 24) */
 #define HZK24_BYTES         636192u
 #define HZK24_PART_BYTES    159048u
-#define HZK24_PARTS         4u
 
 #include "../fs/lmfs/lmfs.h"
 int         font24_load_cd(void);                 /* 0 = loaded and validated, <0 = failed (the 8x8 font keeps working) */
 int         font24_load_hd(lmfs_fs_t *lf);
+int         font24_select(const char *id);        /* "zh-CN" | "zh-TW": swap the CJK font (0 = ok) */
+const char *font24_charset(void);
 int         font24_ready(void);                   /* 1 once both files are in the arena */
 unsigned    font24_checksum(void);                /* FNV-1a-32 over asc24 + hzk24 (tools/mkfont24.py --check prints crc32 of each) */
 const char *font24_source(void);

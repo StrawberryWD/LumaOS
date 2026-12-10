@@ -121,7 +121,7 @@ try:
     check("A1 pginfo -a: OK, 12 [ok], no [FAIL]", "pginfo: OK (12/12" in scr and "[FAIL]" not in scr
           and scr.count("[ok]") == 12, scr)
     scr = run(m, "pginfo", 1.5)
-    check("A2 pginfo: frame pool 1880 of 1880 free", pool(scr) == (1880, 1880), scr)
+    check("A2 pginfo: frame pool 1792 of 1792 free", pool(scr) == (1792, 1792), scr)
     check("A3 pginfo: CR3 is the kernel page directory (unchanged by the self-test)",
           "paging: ENABLED" in scr and "page faults handled: 0" in scr, scr)
 
@@ -152,12 +152,12 @@ try:
 
     # ---- D: the pool is fully returned ----
     scr = run(m, "pginfo", 1.5)
-    check("D1 after the run: 1880 of 1880 frames free", pool(scr) == (1880, 1880), scr)
+    check("D1 after the run: 1792 of 1792 frames free", pool(scr) == (1792, 1792), scr)
     scr = run(m, "run junk.sw", 2.5)
     check("D2 rejected ELF: refused, nothing leaked", "hello" not in scr.lower() or True, scr)
     scr = run(m, "run nosuch.sw", 2.5)
     scr = run(m, "pginfo", 1.5)
-    check("D3 after rejected ELF + missing file: 1880 free", pool(scr) == (1880, 1880), scr)
+    check("D3 after rejected ELF + missing file: 1792 free", pool(scr) == (1792, 1792), scr)
     ok = True
     for i in range(25):
         s1 = run(m, "run hello.sw", 1.6)
@@ -165,7 +165,7 @@ try:
             ok = False; print(s1); break
     scr = run(m, "pginfo", 1.5)
     check("D4 25 repeated runs, all print hello", ok, scr)
-    check("D5 ...and the pool is still 1880 of 1880", pool(scr) == (1880, 1880), scr)
+    check("D5 ...and the pool is still 1792 of 1792", pool(scr) == (1792, 1792), scr)
 
     # ---- E: more memory than the pool ----
     scr = run(m, "elfrun big.sw", 3.5)
@@ -177,7 +177,7 @@ try:
     check("E2 `run big.sw` reports the same error and does not crash",
           "out of physical page frames" in n and "not executed" in n, scr)
     scr = run(m, "pginfo", 1.5)
-    check("E3 pool intact after the failed map (1880 free)", pool(scr) == (1880, 1880), scr)
+    check("E3 pool intact after the failed map (1792 free)", pool(scr) == (1792, 1792), scr)
     scr = run(m, "run hello.sw", 2.0)
     check("E4 next run works", "Hello from hello.sw!" in scr, scr)
 
@@ -195,7 +195,7 @@ try:
     n = flat(scr)
     check("F4 program writes/reads its own data page (0x0804A000) -> exit 90", "exited with code 90" in n, scr)
     scr = run(m, "pginfo", 1.5)
-    check("F5 pool intact, 0 page faults", pool(scr) == (1880, 1880) and "page faults handled: 0" in scr, scr)
+    check("F5 pool intact, 0 page faults", pool(scr) == (1792, 1792) and "page faults handled: 0" in scr, scr)
 
     # ---- G: other paths ----
     scr = run(m, "run args.sw a b", 2.5)

@@ -135,3 +135,12 @@ Ring 3 程序不能直接 `out` IDE 端口，新增受限系统调用（号接�
 - 绘制：`font24_draw_text_with(px, x, y, utf8, color)`（按回调逐点画，屏幕用 `vga_put_pixel`，用户窗口用画布 put）；缺字画空心框；`'\n'` 行距 26。用户态 `win_text24(x, y, color, utf8)`（WD_TEXT24 = 7）；示例程序 `zhdemo.sw`。
 - 测试 `tests/day95_test_draw.py`：页表与区位公式对 7445 个字全部一致；屏幕截图里每个字形与字库文件逐像素一致。
 - 尚未做：窗口标题 / 菜单 / 终端等内置界面的汉字（Day 96 起）。
+
+## 14. Day 96：Big5 正體中文 + 中英混排
+- 字库 `hzk24t.bin`：13706 个正體字（Noto Sans CJK TC），**按 Unicode 码点排序，字形序号 = 名次**（紧凑，无空洞），986832 B。`mkcharmap.py big5` 生成 `charmap_big5.c`（99 页，同样两次数组读取）。
+- `font24.c` 用 `charset_t` 表（`zh-CN`/`zh-TW`：charmap、光盘路径、硬盘路径、字数）；`font24_select(id)` 运行时换 CJK 字库，失败保留旧字库。校验和 = FNV-1a(asc24 + 当前 hzk)。
+- 内存：字库 arena 扩到 1 MB（`0x800000..0x900000`），`PMM_BASE` = `0x900000`，页框 1880 → 1792。
+- 安装器：`hzk24t.bin` 按 159048 B 切成 7 份（`.0`–`.6`，最后一份 32544 B）；`cdsplit` 泛化为按文件大小算份数。
+- 命令：`lang`（显示当前语言）、`lang zh-TW` / `lang zh-CN`、`font` 显示字符集。
+- 注意：「繁」在 GB2312 里也有；纯繁体测试字用「體」(U+9AD4)。
+- 测试：`day96_test_lang.py`（charmap 与字库一致、光盘/已安装硬盘切换、位图与主机渲染一致）、`day96_test_gui.py`（zh-TW 下 zhdemo 逐像素一致）。

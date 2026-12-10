@@ -23,7 +23,7 @@
 
 #include <stdint.h>
 
-#define PMM_BASE    0x008A8000u          /* DAY93: [0x800000,0x8A8000) is the 24-dot font arena (kernel/lib/font24.h) */
+#define PMM_BASE    0x00900000u          /* DAY96: [0x800000,0x900000) is the 24-dot font arena (kernel/lib/font24.h) */
 #define PMM_END     0x01000000u
 #define PMM_FRAMES  ((PMM_END - PMM_BASE) / 4096u)     /* 2048 */
 

@@ -7,7 +7,9 @@
 Lookup (kernel/lib/font24.c):   p = page[cp >> 8];  gi = data[p * 256 + (cp & 255)];     // 0 = no glyph, else glyph index + 1
 Two array reads, independent of how many characters the charset has (a binary search needs ~13 compares for 7445 entries and
 grows with the charset; Big5 has ~13000).  Only 256-code-point pages that contain at least one character are stored (page 0 = empty).
-Glyph index: GB2312 = (area-1)*94 + (position-1);  Big5 = (lead-0xA1)*157 + (trail<0x7F ? trail-0x40 : trail-0x62)."""
+Glyph index: GB2312 = (area-1)*94 + (position-1) (classic HZK24 layout);
+             Big5   = rank of the character by Unicode code point among the 13706 Big5 characters (a compact hzk24t.bin without the
+                      unused Big5 holes; tools/mkfont24.py --traditional writes the font in the same order)."""
 import sys
 
 def entries(cs):
@@ -23,13 +25,17 @@ def entries(cs):
             for trail in list(range(0x40, 0x7F)) + list(range(0xA1, 0xFF)):
                 try: ch = bytes([lead, trail]).decode("big5")
                 except UnicodeDecodeError: continue
-                if len(ch) == 1 and ord(ch) > 0x7F: out[ord(ch)] = (lead - 0xA1) * 157 + (trail - 0x40 if trail < 0x7F else trail - 0x62)
+                if len(ch) == 1 and ord(ch) > 0x7F: out[ord(ch)] = 0
+        for rank, cp in enumerate(sorted(out)): out[cp] = rank
     else: sys.exit("unknown charset " + cs)
     return out
 
 def main(cs):
     e = entries(cs)
     assert max(e) <= 0xFFFF and max(e.values()) < 65535
+    return write(cs, e)
+
+def write(cs, e):
     pages = sorted({cp >> 8 for cp in e})
     pidx = {p: i + 1 for i, p in enumerate(pages)}            # page slot 0 = the shared empty page
     page = [pidx.get(p, 0) for p in range(256)]
@@ -43,4 +49,5 @@ def main(cs):
     lines += ["};", "const charmap_t charmap_%s = { \"%s\", page, data, %d };" % (cs, cs, len(e))]
     open("kernel/lib/charmap_%s.c" % cs, "w").write("\n".join(lines) + "\n")
     print("%s: %d chars, %d pages, table %d bytes" % (cs, len(e), len(pages), 256 + len(data) * 2))
-main(sys.argv[1] if len(sys.argv) > 1 else "gb2312")
+if __name__ == "__main__":
+    main(sys.argv[1] if len(sys.argv) > 1 else "gb2312")

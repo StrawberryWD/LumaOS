@@ -33,8 +33,8 @@ static void gen_version(out_t *o)
     put(o, "Display   %s\n", vga_gfx_backend_name());
     put(o, "Boot      %s\n", boot_media_name());
     put(o, "Memory    kernel 0x00010000, GUI buffer 0x00300000,\n");
-    put(o, "          font arena 0x00800000-0x008A8000,\n");
-    put(o, "          user frames 0x008A8000-0x01000000 (%u frames)\n", (unsigned)pmm_total());
+    put(o, "          font arena 0x00800000-0x00900000,\n");
+    put(o, "          user frames 0x00900000-0x01000000 (%u frames)\n", (unsigned)pmm_total());
     put(o, "Frames    %u free\n", (unsigned)pmm_free_count());
     put(o, "Uptime    %u s\n", (unsigned)(clock_ms() / 1000));
     put(o, "Compiler  GCC -m32 -O2 -ffreestanding\n");

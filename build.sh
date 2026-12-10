@@ -631,6 +631,7 @@ cc_compile kernel/lib/printf.c  printf
 cc_compile kernel/lib/font.c    font
 cc_compile kernel/lib/font24.c  font24          # DAY93
 cc_compile kernel/lib/charmap_gb2312.c charmap_gb2312  # DAY95
+cc_compile kernel/lib/charmap_big5.c charmap_big5  # DAY96
 
 echo "[ld]   linking..."
 $LD -m elf_i386 -Ttext "$KERNEL_BASE" -Tbss "$KERNEL_BSS" \
@@ -669,7 +670,7 @@ $LD -m elf_i386 -Ttext "$KERNEL_BASE" -Tbss "$KERNEL_BSS" \
     "$BUILD/elf_exec.o" "$BUILD/cmd_run.o" \
     "$BUILD/syscall.o" "$BUILD/cmd_sysstat.o" \
     "$BUILD/paging.o" "$BUILD/elf_fault.o" "$BUILD/urt.o" "$BUILD/urt_asm.o" "$BUILD/dfault.o" "$BUILD/pmm.o" "$BUILD/aspace.o" "$BUILD/cmd_pginfo.o" "$BUILD/cmd_resolution.o" "$BUILD/cmd_fstress.o" "$BUILD/cmd_df.o" "$BUILD/cmd_errno.o" "$BUILD/cmd_fsck.o" "$BUILD/cmd_lmfsbench.o" "$BUILD/cmd_fatcache.o" \
-    "$BUILD/string.o" "$BUILD/printf.o" "$BUILD/font.o" "$BUILD/font24.o" "$BUILD/charmap_gb2312.o" \
+    "$BUILD/string.o" "$BUILD/printf.o" "$BUILD/font.o" "$BUILD/font24.o" "$BUILD/charmap_gb2312.o" "$BUILD/charmap_big5.o" \
     -o "$BUILD/kernel.elf" || die "link"
 
 $OBJCOPY -O binary "$BUILD/kernel.elf" "$BUILD/kernel.bin" || die "objcopy"
@@ -1337,7 +1338,7 @@ python3 tools/mkiso.py -o "$ISO" --volume LUMAOS --boot "$BUILD/cdboot.bin" \
     --add "BOOT/MBR.BIN=$BUILD/mbr.bin" --add "BOOT/LOADER.BIN=$BUILD/loader.bin" \
     --add "FONTS/SYS8X8.FNT=$BUILD/sys8x8.fnt" --add "ETC/LUMAOS.CFG=resources/LUMAOS.CFG" \
     --add "ETC/FIXTURE.TXT=doc/fixture.txt" \
-    --add "FONTS/ASC24.BIN=resources/fonts/asc24.bin" --add "FONTS/HZK24.BIN=resources/fonts/hzk24.bin" \
+    --add "FONTS/ASC24.BIN=resources/fonts/asc24.bin" --add "FONTS/HZK24.BIN=resources/fonts/hzk24.bin" --add "FONTS/HZK24T.BIN=resources/fonts/hzk24t.bin" \
     --kernel-path BOOT/KERNEL.BIN --lmfs-path BOOT/LMFS.IMG || die "mkiso.py"
 echo "[iso]  $ISO ($(stat -c%s "$ISO") bytes) - boot with: qemu-system-i386 -cdrom $ISO -boot d"
 echo "=== Done ==="

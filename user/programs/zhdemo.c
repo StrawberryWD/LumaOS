@@ -11,6 +11,7 @@ static void draw(int w, int h)
     win_text24(12, 70, WC_TEXT, "ABC abc 0123 中英文混排");
     win_text24(12, 100, WC_TEXT2, "窗口、菜单、终端都将支持");
     win_text24(12, 130, WC_TEXT, "缺字示例：\xE9\xBE\xA5X");          /* U+9FA5 不在 GB2312：空心框 */
+    win_text24(12, 160, WC_ACCENT, "Hello 你好 / 繁體：視窗、漢字");   /* 繁体字在 zh-CN 字库里是空心框，`lang zh-TW` 后正常（简体则反过来） */
     win_text(12, h - 14, WC_TEXT2, "24-dot font, GB2312 + ASCII");
     (void)w;
     win_present();
@@ -18,7 +19,7 @@ static void draw(int w, int h)
 
 int main(int argc, char **argv)
 {
-    int w = 360, h = 190; (void)argc; (void)argv;
+    int w = 380, h = 220; (void)argc; (void)argv;
     if (win_open("中文显示 Chinese text", &w, &h) != 0) return 1;
     draw(w, h);
     luma_wevent_t ev;

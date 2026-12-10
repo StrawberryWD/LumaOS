@@ -4,7 +4,7 @@
   * exec.sw (IDE3 fixture): stage0 -> execv -> stage1 (all failure paths keep the old program alive,
     heap/fd table are fresh) -> execv -> stage2 -> execv(args.sw) with exact argv; exit code 0
   * exit code of the LAST program is the run's exit code (execv of err.sw-style: `run exec.sw 9` exits 7 via stage 3)
-  * no frame leak: pginfo shows 1880 of 1880 frames free before and after (also after a failed run)
+  * no frame leak: pginfo shows 1792 of 1792 frames free before and after (also after a failed run)
   * GUI (std + vmware): exec.sw works there too
 """
 import shutil, subprocess, sys, os, re, time
@@ -42,17 +42,17 @@ try:
     m.wait_for("Text-mode shell ready", timeout=90)
     m.line("cd IDE3", 1.0)
     s = run_prog(m, "pginfo", 1.5)
-    check("frame pool full before", "1880of1880framesfree" in squash(s), s[-300:])
+    check("frame pool full before", "1792of1792framesfree" in squash(s), s[-300:])
     verify("run exec.sw", run_prog(m, "run exec.sw"))
     s = run_prog(m, "pginfo", 1.5)
-    check("no frame leak after 3 execv hops", "1880of1880framesfree" in squash(s), s[-300:])
+    check("no frame leak after 3 execv hops", "1792of1792framesfree" in squash(s), s[-300:])
     verify("second run (state was reset)", run_prog(m, "run exec.sw"))
     s = run_prog(m, "run exec.sw 3", 8); q = squash(s)
     check("stage 3 exit code is the run's exit code", "stage3:exiting7" in q and "exitedwithcode7" in q, s[-500:])
     s = run_prog(m, "run exec.sw 4", 8); q = squash(s)
     check("execv from stage 4 to a missing program fails, program continues, exit 5", "stage4:execvfailed:Nosuchfileordirectory" in q and "exitedwithcode5" in q, s[-500:])
     s = run_prog(m, "pginfo", 1.5)
-    check("no frame leak after all runs", "1880of1880framesfree" in squash(s), s[-300:])
+    check("no frame leak after all runs", "1792of1792framesfree" in squash(s), s[-300:])
     s = run_prog(m, "run args.sw a b", 3)
     check("plain run still works", "argv[2]=<b>" in squash(s))
 finally:

@@ -41,7 +41,7 @@ try:
     g.type("zhdemo"); g.key("ret"); time.sleep(3)
     check("zhdemo window opened", uw_count(g) == 1)
     w = uw_ids(g)[0]; x0, y0, ww, hh = [uw_field(g, w, k) for k in ("x", "y", "w", "h")]
-    cx, cy = x0 + 2, y0 + (hh - 190) - 2                  # client origin (see day86b)
+    cx, cy = x0 + 2, y0 + (hh - 220) - 2                  # client origin (see day86b)
     move_to(g, 790, 445); time.sleep(0.5); g.png("build-text/d95.png"); im = Image.open("build-text/d95.png").convert("RGB")
     bg = im.getpixel((cx + 3, cy + 3))
     def region_ink(x, y, w_, h_):                         # pixels that differ from the background colour

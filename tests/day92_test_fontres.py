@@ -12,6 +12,7 @@ fails = []
 def check(n, c, x=""):
     print(("PASS " if c else "FAIL ") + n)
     if not c: fails.append(n); print(x)
+hzkt = open("resources/fonts/hzk24t.bin", "rb").read(); check("hzk24t.bin is 986832 bytes (13706 x 72)", len(hzkt) == 986832)
 asc = open("resources/fonts/asc24.bin", "rb").read(); hzk = open("resources/fonts/hzk24.bin", "rb").read()
 check("asc24.bin is 18688 bytes (256 widths + 256x72)", len(asc) == 18688); check("hzk24.bin is 636192 bytes", len(hzk) == 636192)
 ones = lambda rows: sum(r.count("1") for r in rows)
@@ -42,6 +43,7 @@ for iso in ("lumaos-5.0.iso", "lumaos-5.0-text.iso"):
     f = iso_files(iso)
     check("%s: FONTS/ASC24.BIN identical" % iso, f.get("FONTS/ASC24.BIN") == asc)
     check("%s: FONTS/HZK24.BIN identical" % iso, f.get("FONTS/HZK24.BIN") == hzk)
+    check("%s: FONTS/HZK24T.BIN (Traditional) identical" % iso, f.get("FONTS/HZK24T.BIN") == hzkt)
     check("%s: the old FONTS/SYS8X8.FNT is still there" % iso, "FONTS/SYS8X8.FNT" in f)
 
 HD = "build-text/d92-disk.img"
@@ -49,7 +51,7 @@ with open(HD, "wb") as fh: fh.truncate(131072 * 512)
 m = Machine(HD, "d92", gui=False, cdrom="lumaos-5.0-text.iso")
 try:
     m.wait_for("Type 'help'", timeout=90); time.sleep(1)
-    for c, w in (("disks -m --force", 3), ("disks -f --force", 6), ("disks -c --force", 14)): m.line(c, w)
+    for c, w in (("disks -m --force", 3), ("disks -f --force", 6), ("disks -c --force", 24)): m.line(c, w)
     s = m.screen()
     check("installer copy reports verified", "verified" in s.replace("\n", ""), s[-400:])
 finally:
@@ -64,5 +66,8 @@ check("System/Fonts/asc24.bin on the target equals the source", find("System/Fon
 parts = [find("System/Fonts/hzk24.bin.%d" % i) for i in range(4)]
 check("hzk24.bin.0..3 are 159048 bytes each", all(len(p) == 159048 for p in parts))
 check("hzk24.bin.0..3 concatenate to hzk24.bin", b"".join(parts) == hzk)
+pt = [find("System/Fonts/hzk24t.bin.%d" % i) for i in range(7)]
+check("hzk24t.bin.0..6: six parts of 159048 B + a shorter last one", all(len(x) == 159048 for x in pt[:6]) and len(pt[6]) == 986832 - 6 * 159048)
+check("hzk24t.bin.0..6 concatenate to hzk24t.bin", b"".join(pt) == hzkt)
 check("System/Fonts/sys8x8.fnt still copied", len(find("System/Fonts/sys8x8.fnt")) > 700)
 print("\nFAILED: %s" % fails if fails else "\nALL PASS"); sys.exit(1 if fails else 0)
