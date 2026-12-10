@@ -311,6 +311,7 @@
 #define WD_FRAME   3   /* 矩形边框 同上 */
 #define WD_LINE    4   /* a,b = 起点 c,d = 终点 e=颜色 */
 #define WD_PIXEL   5   /* a=x b=y e=颜色 */
+#define WD_TEXT24  7   /* DAY95: a=x b=y e=颜色 text=UTF-8 字符串（24 点阵：ASCII 按字宽 3..24、汉字 24 宽，'\n' 换行 26 px；缺字画空心框） */
 #define WD_TEXT    6   /* a=x b=y e=颜色 text=字符串（8x8 字体，'\n' 换行，行距 10） */
 #define WE_NONE        0
 #define WE_KEY         1   /* a = 按键码（和 TERM_RAW 一样：普通字符是 ASCII，方向键等 >= 0x80） */

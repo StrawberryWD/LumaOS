@@ -17,7 +17,7 @@ static int nonblank(const uint8_t *p, unsigned n) { for (unsigned i = 0; i < n; 
 /* the loaded data must really look like the two fonts: 'A' and the GB2312 character 中 (D6D0) have pixels, the space is blank */
 static int validate(void)
 {
-    if (!nonblank(asc_base() + 'A' * 48, 48) || nonblank(asc_base() + ' ' * 48, 48)) return -1;
+    if (!asc_base()['A'] || !asc_base()[' '] || !nonblank(asc_base() + 256 + 'A' * 72, 72) || nonblank(asc_base() + 256 + ' ' * 72, 72)) return -1;
     if (!nonblank(hzk_base() + ((0xD6 - 0xA1) * 94 + (0xD0 - 0xA1)) * 72, 72)) return -1;
     return 0;
 }
@@ -76,27 +76,24 @@ int         font24_ready(void)    { return g_ready; }
 unsigned    font24_checksum(void) { return g_sum; }
 const char *font24_source(void)   { return g_src; }
 
-/* ---- DAY94: glyph lookup --------------------------------------------------------------------------------------- */
-#include "gb2312.h"
+/* ---- DAY94/95: glyph lookup ------------------------------------------------------------------------------------ */
+#include "charmap.h"
+
+/* the active CJK charset: Unicode -> glyph index in O(1) (two-level page table, tools/mkcharmap.py).  Traditional Chinese
+ * later = another charmap_t + its own font file, selected here; nothing else in the lookup path changes. */
+static const charmap_t *g_cjk = &charmap_gb2312;
 
 int font_get_glyph(uint32_t cp, glyph24_t *g)
 {
     if (!g_ready) return -1;
     if (cp >= 32 && cp <= 126) {
-        g->w = 12; g->h = 24; g->bytes_per_row = 2; g->bits = asc_base() + cp * 48u;
+        g->w = asc_base()[cp]; g->h = 24; g->bytes_per_row = 3; g->bits = asc_base() + 256 + cp * 72u;
         return 0;
     }
-    if (cp < 0x80 || cp > 0xFFFF) return -1;
-    int lo = 0, hi = GB2312_COUNT - 1;
-    while (lo <= hi) {                                    /* binary search in the sorted Unicode column */
-        int mid = (lo + hi) / 2;
-        if (gb2312_uni[mid] == cp) {
-            g->w = 24; g->h = 24; g->bytes_per_row = 3; g->bits = hzk_base() + (uint32_t)gb2312_idx[mid] * 72u;
-            return 0;
-        }
-        if (gb2312_uni[mid] < cp) lo = mid + 1; else hi = mid - 1;
-    }
-    return -1;
+    int gi = charmap_lookup(g_cjk, cp);                  /* 2 array reads, no loop */
+    if (gi < 0) return -1;
+    g->w = 24; g->h = 24; g->bytes_per_row = 3; g->bits = hzk_base() + (uint32_t)gi * 72u;
+    return 0;
 }
 
 uint32_t font_utf8_next(const char **sp)
@@ -116,3 +113,44 @@ uint32_t font_utf8_next(const char **sp)
     *sp += n + 1;
     return c;
 }
+
+/* ---- DAY95: draw glyphs / UTF-8 text on the screen ---------------------------------------------------------------- */
+typedef font24_px_fn px_fn;
+
+/* draw one glyph with its top-left corner at (x,y); missing glyphs get a hollow box (so a gap is visible, never silent) */
+int font24_draw_glyph_with(px_fn px, int x, int y, uint32_t cp, unsigned char color)
+{
+    glyph24_t g;
+    if (font_get_glyph(cp, &g) != 0) {
+        int w = cp < 0x2E80 ? 12 : 24;
+        for (int i = 2; i < w - 2; i++) { px(x + i, y + 3, color); px(x + i, y + 20, color); }
+        for (int j = 3; j <= 20; j++)   { px(x + 2, y + j, color); px(x + w - 3, y + j, color); }
+        return w;
+    }
+    for (int row = 0; row < g.h; row++) {
+        const uint8_t *r = g.bits + row * g.bytes_per_row;
+        for (int col = 0; col < g.w; col++)
+            if (r[col >> 3] & (0x80 >> (col & 7))) px(x + col, y + row, color);
+    }
+    return g.w;
+}
+
+int font24_draw_text_with(px_fn px, int x, int y, const char *utf8, unsigned char color)   /* returns the advance in pixels */
+{
+    int x0 = x;
+    for (uint32_t cp; (cp = font_utf8_next(&utf8)) != 0; ) {
+        if (cp == '\n') { x = x0; y += 26; continue; }
+        x += font24_draw_glyph_with(px, x, y, cp, color);
+    }
+    return x - x0;
+}
+
+int font24_text_width(const char *utf8)
+{
+    int w = 0;
+    for (uint32_t cp; (cp = font_utf8_next(&utf8)) != 0; ) { glyph24_t g; w += (font_get_glyph(cp, &g) == 0) ? g.w : (cp < 0x2E80 ? 12 : 24); }
+    return w;
+}
+
+extern void vga_put_pixel(int x, int y, unsigned char color);
+int vga_draw_text24(int x, int y, const char *utf8, unsigned char color) { return font24_draw_text_with(vga_put_pixel, x, y, utf8, color); }

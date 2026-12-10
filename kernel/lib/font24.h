@@ -14,7 +14,7 @@
 
 #define FONT24_ARENA        0x00800000u
 #define FONT24_ARENA_SIZE   0x000A8000u
-#define ASC24_BYTES         12288u
+#define ASC24_BYTES         18688u        /* 256 width bytes + 256 glyphs x 72 B (proportional ASCII, lambda x 24) */
 #define HZK24_BYTES         636192u
 #define HZK24_PART_BYTES    159048u
 #define HZK24_PARTS         4u
@@ -28,7 +28,14 @@ const char *font24_source(void);
 
 /* DAY94: glyph lookup. cp = Unicode code point. ASCII (32..126) -> asc24 (12x24); GB2312 characters (hanzi, full-width
  * punctuation, symbols; ~7400) -> hzk24 (24x24). bits = rows of ceil(w/8) bytes, MSB = leftmost pixel. */
-typedef struct { int w, h, bytes_per_row; const uint8_t *bits; } glyph24_t;
+typedef struct { int w, h, bytes_per_row; const uint8_t *bits; } glyph24_t;   /* w is per glyph: ASCII proportional (3..24), hanzi 24 */
 int      font_get_glyph(uint32_t cp, glyph24_t *g);    /* 0 = found, -1 = not available (font not loaded / no such glyph) */
 uint32_t font_utf8_next(const char **s);                /* decode one UTF-8 character and advance; invalid bytes decode as U+FFFD; 0 at end */
+
+/* DAY95: drawing. The 24-dot text is drawn pixel by pixel through a callback (screen: vga_put_pixel; user-window canvas: its clipped put). */
+typedef void (*font24_px_fn)(int x, int y, unsigned char color);
+int font24_draw_glyph_with(font24_px_fn px, int x, int y, uint32_t cp, unsigned char color);   /* returns advance (ASCII: its own width, hanzi 24); a missing glyph = hollow box */
+int font24_draw_text_with(font24_px_fn px, int x, int y, const char *utf8, unsigned char color); /* '\n' = next line (26 px) */
+int font24_text_width(const char *utf8);
+int vga_draw_text24(int x, int y, const char *utf8, unsigned char color);
 #endif

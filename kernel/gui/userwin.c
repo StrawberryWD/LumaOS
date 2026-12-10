@@ -8,6 +8,7 @@
 #include "../core/errno.h"
 #include "../proc/proc.h"
 #include "../lib/string.h"
+#include "../lib/font24.h"
 #include "../mm/pmm.h"
 #include "../core/clock.h"
 
@@ -223,6 +224,10 @@ static void line(int x0, int y0, int x1, int y1, int c)
     }
 }
 
+/* DAY95: the user canvas as a pixel sink for the 24-dot font (current window is set by userwin_event around the draw) */
+static void put_cb(int x, int y, unsigned char c) { put(x, y, c); }
+static void text24(int x, int y, const char *s, int c) { font24_draw_text_with(put_cb, x, y, s, (unsigned char)c); }
+
 static void text(int x, int y, const char *s, int c)
 {
     int cx = x;
@@ -282,6 +287,7 @@ int32_t userwin_draw(uint32_t udraw)
     case WD_LINE:    line(d.a, d.b, d.c, d.d, d.e); break;
     case WD_PIXEL:   put(d.a, d.b, d.e); break;
     case WD_TEXT:    text(d.a, d.b, d.text, d.e); break;
+    case WD_TEXT24:  text24(d.a, d.b, d.text, d.e); break;
     default: return -LUMA_EINVAL;
     }
     return 0;

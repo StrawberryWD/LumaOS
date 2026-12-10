@@ -23,12 +23,12 @@ try:
             m.line("glyph %s %s" % (arg, half), 2); lines = [l.strip() for l in m.screen().splitlines()]
             out += [l for l in lines if re.fullmatch(r"[#.]{%d}" % w, l)][-h // 2:]
         return out
-    for arg, cp, w in (("A", 65, 12), ("~", 126, 12), ("U+4E2D", 0x4E2D, 24), ("U+4F60", 0x4F60, 24), ("U+FF0C", 0xFF0C, 24), ("U+3002", 0x3002, 24), ("U+30FB", 0x30FB, 24), ("U+0101", 0x101, 24)):
+    for arg, cp, w in (("A", 65, 0), ("m", 109, 0), ("i", 105, 0), ("W", 87, 0), ("~", 126, 0), ("U+4E2D", 0x4E2D, 24), ("U+4F60", 0x4F60, 24), ("U+FF0C", 0xFF0C, 24), ("U+3002", 0x3002, 24), ("U+30FB", 0x30FB, 24), ("U+0101", 0x101, 24)):
+        if w == 0: w = asc[cp]
         got = art(arg, w, 24); want = host(cp)
-        if w == 12: want = [r[:12] for r in want]
         check("glyph %s (U+%04X) identical to the host rendering of the resource file" % (arg, cp), got == want, "\n".join(got) + "\n--\n" + "\n".join(want))
     m.line("glyph U+4E2D 0", 2); s = m.screen()
-    check("'中' is 24x24, 'A' is 12x24 (header)", "U+4e2d24x24" in re.sub(r"\s+", "", s))
+    check("'中' is 24x24, hanzi are 24 wide", "U+4e2d24x24" in re.sub(r"\s+", "", s))
     m.line("glyph U+9FA5", 2); check("U+9FA5 (not in GB2312) is reported as not available", "notavailable" in re.sub(r"\s+", "", m.screen()))
     m.line("glyph U+0080", 2); check("U+0080 is not available", "notavailable" in re.sub(r"\s+", "", m.screen()))
     m.line("glyph -t", 3); s = re.sub(r"\s+", "", m.screen())

@@ -79,7 +79,7 @@ void cmd_font(terminal_t *t, int argc, char **argv)
     if (font24_ready()) {
         snprintf(b, sizeof b, "Font24      : %s\n", font24_source());
         terminal_puts(t, b, TERM_COL_INFO);
-        snprintf(b, sizeof b, "  asc24 12x24 (256), hzk24 24x24 (GB2312 94x94), checksum 0x%08X\n", font24_checksum());
+        snprintf(b, sizeof b, "  asc24 proportional x24, hzk24 24x24 (GB2312 94x94), checksum 0x%08X\n", font24_checksum());
         terminal_puts(t, b, TERM_COL_DEFAULT);
     } else terminal_puts(t, "Font24      : not loaded\n", TERM_COL_ERROR);
 }

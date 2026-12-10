@@ -317,6 +317,7 @@ int win_rect(int x, int y, int w, int h, int color);
 int win_frame(int x, int y, int w, int h, int color);
 int win_line(int x0, int y0, int x1, int y1, int color);
 int win_pixel(int x, int y, int color);
+int win_text24(int x, int y, int color, const char *utf8);   /* DAY95：24 点阵 UTF-8 文字（中文），最多 79 字节 */
 int win_text(int x, int y, int color, const char *s);    /* 8x8 字体，'\n' 换行，行距 10，最多 79 个字符 */
 int win_event(luma_wevent_t *ev, int flags);
 char   *getenv(const char *name);

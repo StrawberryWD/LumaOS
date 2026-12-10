@@ -113,7 +113,7 @@ Ring 3 程序不能直接 `out` IDE 端口，新增受限系统调用（号接�
 - Day 91b：用户窗口最大化/还原/拖角后，内核按新客户区重建画布并发 `WE_RESIZE`（a=宽 b=高）；textview（Info/Help/Version）、Explorer、Textpad 已处理；Setup 窗口大小固定、不处理。测试 `tests/day91b_test_maximize.py`。
 
 ## 10. Day 92：中文字库资源
-- `resources/fonts/asc24.bin`（256×48 B，12×24）与 `hzk24.bin`（94×94×72 B，GB2312 区位码索引，24×24）由 `tools/mkfont24.py` 用 Noto Sans CJK SC（SIL OFL 1.1）生成并提交进仓库；文件格式与经典 ASC24/HZK24 相同，可直接换成别的同格式字库。
+- `resources/fonts/asc24.bin`（Day 95 起为**比例字宽**：前 256 字节是各字符的字宽表，后接 256×72 B 的 λ×24 点阵；共 18688 B）与 `hzk24.bin`（94×94×72 B，GB2312 区位码索引，24×24）由 `tools/mkfont24.py` 用 Noto Sans CJK SC（SIL OFL 1.1）生成并提交进仓库；文件格式与经典 ASC24/HZK24 相同，可直接换成别的同格式字库。
 - 光盘：`FONTS/ASC24.BIN`、`FONTS/HZK24.BIN`（原 `FONTS/SYS8X8.FNT` 保留，英文界面不变）。
 - 安装到硬盘：`System/Fonts/asc24.bin`；`hzk24.bin` 超过 LMFS 1.0 的单文件上限（8 直接块 + 1 索引块 = 264 KB），拆成 4 段 `hzk24.bin.0..3`（各 159048 B = 2209 个字形，段号 = 字形序号 / 2209）。LMFS 扩展（B 树等）后可合并为一个文件。
 - 繁体（正體中文）字形尚未生成，留到后面的语言包日。
@@ -128,3 +128,10 @@ Ring 3 程序不能直接 `out` IDE 端口，新增受限系统调用（号接�
 - Unicode → GB2312 区位索引表由 `tools/mkgbtable.py` 生成 `kernel/lib/gb2312_table.c`（按 Unicode 排序，二分查找）。
 - `font_utf8_next()`：UTF-8 解码（非法/截断序列 → U+FFFD）。
 - 调试命令：`glyph A`、`glyph U+4E2D [0|1]`（0 = 上半、1 = 下半，控制台只有 25 行）、`glyph -t`（自检：UTF-8 解码 + 全部 7445 个表项都能取到字形；唯一的空白字形是 U+3000 全角空格）。
+
+## 13. Day 95：屏幕显示任意字形
+- **O(1) 查表**（替换 Day 94 的二分查找）：`tools/mkcharmap.py <charset>` 生成两级页表——`page[cp>>8]` 得到页号，`data[页号*256 + (cp&255)]` 得到字形序号+1（0 = 无字形），两次数组读取，与字符集大小无关（GB2312 7445 字 / 97 页 / 50 KB；Big5 13706 字 / 99 页，同样 50 KB）。**正體中文**以后只需 `mkcharmap.py big5` + 一个 `hzk24t.bin`，在 `font24.c` 里换 `g_cjk` 指向的 `charmap_t`，查找路径不变。
+- **比例 ASCII**：`asc24.bin` 每个字符有自己的宽度（空格 6、i 7、A 14、m 21…，最大 24），`glyph24_t.w` 每字形不同；之前定宽 12 会把 m/W/O 截掉。
+- 绘制：`font24_draw_text_with(px, x, y, utf8, color)`（按回调逐点画，屏幕用 `vga_put_pixel`，用户窗口用画布 put）；缺字画空心框；`'\n'` 行距 26。用户态 `win_text24(x, y, color, utf8)`（WD_TEXT24 = 7）；示例程序 `zhdemo.sw`。
+- 测试 `tests/day95_test_draw.py`：页表与区位公式对 7445 个字全部一致；屏幕截图里每个字形与字库文件逐像素一致。
+- 尚未做：窗口标题 / 菜单 / 终端等内置界面的汉字（Day 96 起）。
