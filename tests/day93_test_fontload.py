@@ -1,7 +1,7 @@
 """tests/day93_test_fontload.py - Day 93: the kernel loads asc24.bin + hzk24.bin into the font arena.
   live CD (also with -m 32) : boot log "[live] font24: ... loaded", `font` prints Font24 + the FNV-1a checksum that the host computes from resources/fonts
   installed disk, no CD     : same checksum from HD0 (hzk24 re-assembled from the 4 parts by the kernel)
-  pginfo                    : frame pool is the new size (1792), nothing leaked
+  pginfo                    : frame pool is the new size (1536), nothing leaked
 Needs LUMAOS_TEXT=1 ./build.sh."""
 import os, re, sys, time
 sys.path.insert(0, os.path.dirname(__file__))
@@ -30,7 +30,7 @@ for mem in (256, 32):
         check("[live -m %d] `font` shows Font24 with the host checksum" % mem, "Font24" in s and WANT in s, s[-500:])
         if mem == 256:
             m.line("pginfo", 2); s = m.screen()
-            check("pginfo: frame pool 1792 of 1792", "1792of1792" in sq(s), s[-300:])
+            check("pginfo: frame pool 1536 of 1536", "1536of1536" in sq(s), s[-300:])
             for c, w in (("disks -m --force", 3), ("disks -f --force", 6), ("disks -c --force", 24), ("disks -b --force", 10)): m.line(c, w)
     finally:
         m.close()

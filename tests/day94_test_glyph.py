@@ -33,7 +33,7 @@ try:
     m.line("glyph U+0080", 2); check("U+0080 is not available", "notavailable" in re.sub(r"\s+", "", m.screen()))
     m.line("glyph -t", 3); s = re.sub(r"\s+", "", m.screen())
     check("glyph -t: utf8 7 checks 0 bad", "utf87checks,0bad" in s, s[-200:])
-    check("glyph -t: 7445 GB2312 glyphs found, 1 blank (U+3000 full-width space)", "GB2312glyphsfound7445(blank1)" in s, s[-200:])
+    check("glyph -t: 16267 glyphs found (GB2312 7445 + Big5 13706, union via the DAY97 fallback), 1 blank (U+3000)", "GB2312glyphsfound16267(blank1)" in s, s[-200:])
 finally:
     m.close()
 print("\nFAILED: %s" % fails if fails else "\nALL PASS"); sys.exit(1 if fails else 0)

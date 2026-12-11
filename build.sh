@@ -630,6 +630,7 @@ cc_compile kernel/lib/string.c  string
 cc_compile kernel/lib/printf.c  printf
 cc_compile kernel/lib/font.c    font
 cc_compile kernel/lib/font24.c  font24          # DAY93
+cc_compile kernel/lib/i18n.c    i18n            # DAY97
 cc_compile kernel/lib/charmap_gb2312.c charmap_gb2312  # DAY95
 cc_compile kernel/lib/charmap_big5.c charmap_big5  # DAY96
 
@@ -670,7 +671,7 @@ $LD -m elf_i386 -Ttext "$KERNEL_BASE" -Tbss "$KERNEL_BSS" \
     "$BUILD/elf_exec.o" "$BUILD/cmd_run.o" \
     "$BUILD/syscall.o" "$BUILD/cmd_sysstat.o" \
     "$BUILD/paging.o" "$BUILD/elf_fault.o" "$BUILD/urt.o" "$BUILD/urt_asm.o" "$BUILD/dfault.o" "$BUILD/pmm.o" "$BUILD/aspace.o" "$BUILD/cmd_pginfo.o" "$BUILD/cmd_resolution.o" "$BUILD/cmd_fstress.o" "$BUILD/cmd_df.o" "$BUILD/cmd_errno.o" "$BUILD/cmd_fsck.o" "$BUILD/cmd_lmfsbench.o" "$BUILD/cmd_fatcache.o" \
-    "$BUILD/string.o" "$BUILD/printf.o" "$BUILD/font.o" "$BUILD/font24.o" "$BUILD/charmap_gb2312.o" "$BUILD/charmap_big5.o" \
+    "$BUILD/string.o" "$BUILD/printf.o" "$BUILD/font.o" "$BUILD/font24.o" "$BUILD/i18n.o" "$BUILD/charmap_gb2312.o" "$BUILD/charmap_big5.o" \
     -o "$BUILD/kernel.elf" || die "link"
 
 $OBJCOPY -O binary "$BUILD/kernel.elf" "$BUILD/kernel.bin" || die "objcopy"

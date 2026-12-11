@@ -121,6 +121,7 @@ void shell_init(void) {
     shell_register("cdinfo",   "Boot medium, boot info and CD-ROM drives", cmd_cdinfo);   /* DAY62 */
     shell_register("font",     "Show where the font came from",            cmd_font);     /* DAY63 */
     shell_register("lang",     "Chinese font: lang | lang zh-CN | lang zh-TW", cmd_lang);   /* DAY96 */
+    shell_register("ui",       "GUI text language: ui | ui en | ui zh", cmd_ui);   /* DAY97 */
     shell_register("glyph",    "Dump a 24-dot glyph: glyph A | glyph U+4E2D", cmd_glyph);    /* DAY94 */
     shell_register("fstress",  "File system stress test (create/write/read/verify)", cmd_fstress);  /* DAY64 */
     shell_register("fatcache", "Show/toggle the FAT table sector cache",    cmd_fatcache); /* DAY65 */

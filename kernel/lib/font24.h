@@ -1,6 +1,6 @@
 /* kernel/lib/font24.h - LumaOS 5.1 - DAY93: the 24-dot Chinese bitmap fonts (asc24.bin + hzk24.bin) loaded into RAM.
  *
- * Where they live: a fixed arena [0x00800000, 0x00900000) (1 MB, = the first 256 frames of the old 8 MB..16 MB
+ * Where they live: a fixed arena [0x00800000, 0x00A00000) (2 MB, = the first 512 frames of the old 8 MB..16 MB
  * page-frame pool; pmm.h's PMM_BASE moved up by the same amount). The arena is below 16 MB, so it is identity-mapped in
  * every page directory and the GUI can read glyphs while any process is running. Layout:  [0, 12288) asc24.bin,
  * [12288, 12288+636192) hzk24.bin.
@@ -13,7 +13,7 @@
 #include <stdint.h>
 
 #define FONT24_ARENA        0x00800000u
-#define FONT24_ARENA_SIZE   0x00100000u   /* 1 MB: asc24 (18688) + the larger CJK font (hzk24t.bin 986832) */
+#define FONT24_ARENA_SIZE   0x00200000u   /* 2 MB (DAY97): asc24 (18688) + hzk24 (636192) + hzk24t (986832) all resident = 1641712 B */
 #define ASC24_BYTES         18688u        /* 256 width bytes + 256 glyphs x 72 B (proportional ASCII, lambda x 24) */
 #define HZK24_BYTES         636192u
 #define HZK24_PART_BYTES    159048u
@@ -39,4 +39,8 @@ int font24_draw_glyph_with(font24_px_fn px, int x, int y, uint32_t cp, unsigned 
 int font24_draw_text_with(font24_px_fn px, int x, int y, const char *utf8, unsigned char color); /* '\n' = next line (26 px) */
 int font24_text_width(const char *utf8);
 int vga_draw_text24(int x, int y, const char *utf8, unsigned char color);
+/* DAY97: the same glyphs scaled to H px high (GUI title bars / menus use 14); fallback: active charset, then the other, then a box */
+int font24_draw_text_scaled_with(font24_px_fn px, int x, int y, const char *utf8, unsigned char color, int H);
+int font24_text_width_scaled(const char *utf8, int H);
+int vga_draw_text_scaled(int x, int y, const char *utf8, unsigned char color, int H);
 #endif

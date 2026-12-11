@@ -135,6 +135,8 @@
 #include "../fs/vfs/vfs.h"      /* DAY43: vfs_root / vfs_mount_name_of() for the prompt */
 #include "../shell/shell.h"    /* DAY43: shell_get_cwd() */
 #include "../lib/string.h"
+#include "../lib/font24.h"   /* DAY97: scaled 24-dot text in the chrome */
+#include "../lib/i18n.h"
 
 /* ---- external drivers ---- */
 #include "../core/clock.h"
@@ -578,18 +580,35 @@ static void gui_draw_shadow_r(int x, int y, int w, int h, int r)
     }
 }
 
+/* DAY97: UI text. English UI + pure ASCII = the 8x8 font exactly as before; Chinese UI (`ui zh`) or any non-ASCII text = the 24-dot
+ * font scaled to GUI_TXT_H px (CJK fallback zh-CN <-> zh-TW inside font24). Labels are English keys, translated by ui_tr() at draw time
+ * (window titles stay English internally: they are also lookup keys). */
+#define GUI_TXT_H 14
+static int gui_txt_zh(const char *s) { if (ui_is_zh()) return 1; for (; *s; s++) if ((unsigned char)*s >= 0x80) return 1; return 0; }
+static int gui_text_w(const char *en)
+{
+    const char *t = ui_tr(en);
+    return gui_txt_zh(t) ? font24_text_width_scaled(t, GUI_TXT_H) : (int)strlen(t) * 8;
+}
+static void gui_text(int x, int y, const char *en, unsigned char col)
+{
+    const char *t = ui_tr(en);
+    if (gui_txt_zh(t)) vga_draw_text_scaled(x, y - 2, t, col, GUI_TXT_H);
+    else               vga_draw_string(x, y, (char *)t, col);
+}
+
 /* text with a 1px drop shadow (labels on the desktop) */
 static void gui_draw_text_shadow(int x, int y, char *s, unsigned char fg, unsigned char sh)
 {
-    vga_draw_string(x + 1, y + 1, s, sh);
-    vga_draw_string(x,     y,     s, fg);
+    gui_text(x + 1, y + 1, s, sh);
+    gui_text(x,     y,     s, fg);
 }
 
 /* faux-bold: same string twice, 1px apart */
 static void gui_draw_text_bold(int x, int y, char *s, unsigned char col)
 {
-    vga_draw_string(x,     y, s, col);
-    vga_draw_string(x + 1, y, s, col);
+    gui_text(x,     y, s, col);
+    gui_text(x + 1, y, s, col);
 }
 
 /* DAY57: flat Material tile, corner radius s/3 (squircle-ish), no gloss */
@@ -706,6 +725,7 @@ static void menubar_app_name(void)
                   ? windows[active_window].title : "Desktop";
     int i = 0;
     while (t[i] && i < 14) { app_name[i] = t[i]; i++; }
+    if (t[i]) {                                          /* cut on a UTF-8 boundary */ int k = i; while (k > 0 && ((unsigned char)t[k] & 0xC0) == 0x80) k--; i = k; }
     app_name[i] = 0;
 }
 
@@ -713,9 +733,9 @@ static void menubar_app_name(void)
 static void menubar_title_rect(int m, int *x, int *w)
 {
     int ax = MB_LOGO_W + 6;
-    int aw = (int)strlen(app_name) * 8 + 14;
+    int aw = gui_text_w(app_name) + 14;
     int hx = ax + aw;
-    int hw = 4 * 8 + 14;
+    int hw = gui_text_w("Help") + 14;
     switch (m) {
     case MENU_LOGO: *x = 0;  *w = MB_LOGO_W; break;
     case MENU_APP:  *x = ax; *w = aw; break;
@@ -739,11 +759,11 @@ static void popup_rect(int m, int *px, int *py, int *pw, int *ph)
     int n; const mitem_t *it = menu_items(m, &n);
     int maxl = 0, h = 4;
     for (int i = 0; i < n; i++) {
-        int l = (int)strlen(it[i].label);
+        int l = gui_text_w(it[i].label);
         if (it[i].label[0] != '-' && l > maxl) maxl = l;
         h += (it[i].label[0] == '-' && !it[i].label[1]) ? MENU_SEP_H : MENU_ITEM_H;
     }
-    *pw = maxl * 8 + 26;
+    *pw = maxl + 26;
     *ph = h;
     *py = MENUBAR_H;
     { int tw; menubar_title_rect(m, px, &tw); if (*px < 4) *px = 4; }
@@ -786,7 +806,7 @@ static void popup_draw(int m)
             gui_round_rect(px + 4, ry, pw - 8, MENU_ITEM_H, 6, COL_MENU_HILITE);   /* pill */
             tc = COL_MENU_HILITE_TEXT;
         }
-        vga_draw_string(px + 12, ry + 4, (char *)it[i].label, tc);
+        gui_text(px + 12, ry + 4, it[i].label, tc);
         ry += MENU_ITEM_H;
     }
 }
@@ -821,7 +841,7 @@ void gui_draw_menubar(void)
     menubar_title_rect(MENU_APP, &x, &w);
     gui_draw_text_bold(x + 7, 6, app_name, t_app);
     menubar_title_rect(MENU_HELP, &x, &w);
-    vga_draw_string(x + 7, 6, "Help", t_help);
+    gui_text(x + 7, 6, "Help", t_help);
 
     /* right side: only the display mode (DAY77f: the "+ New Terminal" button and the power icon were duplicates
      * of the App menu / logo menu entries and were removed) */
@@ -930,7 +950,7 @@ static void gui_draw_dock_tooltip(void)
     int hov = dock_hover_item(mouse_x, mouse_y);
     if (hov >= 0) {
         dock_item_t *d = &dock_items[hov];
-        int tw = (int)strlen(d->label) * 8 + 12;
+        int tw = gui_text_w(d->label) + 12;
         int tx, ty;
         if (g_dock_pos == DOCK_BOTTOM)      { tx = d->x + DOCK_ICON_SZ / 2 - tw / 2; ty = dy - 20; }
         else if (g_dock_pos == DOCK_RIGHT)  { tx = dx - tw - 4; ty = d->y + DOCK_ICON_SZ / 2 - 8; }
@@ -940,7 +960,7 @@ static void gui_draw_dock_tooltip(void)
         gui_draw_shadow_r(tx, ty, tw, 16, 5);
         gui_round_rect(tx, ty, tw, 16, 5, COL_PANEL_BORDER);
         gui_round_rect(tx + 1, ty + 1, tw - 2, 14, 4, COL_POPUP_BG);
-        vga_draw_string(tx + 6, ty + 4, d->label, COL_MENUTEXT);
+        gui_text(tx + 6, ty + 4, d->label, COL_MENUTEXT);
     }
 }
 
@@ -968,7 +988,7 @@ void gui_draw_desktop_icon(const desk_icon_t *icon)
     gui_draw_shadow_r(icon->x, icon->y, DESK_ICON_SZ, DESK_ICON_SZ, DESK_ICON_SZ / 3);
     gui_draw_app_icon((int)icon->color, icon->x, icon->y, DESK_ICON_SZ);
 
-    int tw = (int)strlen(icon->label) * 8;
+    int tw = gui_text_w(icon->label);
     int tx = icon->x + (DESK_ICON_SZ - tw) / 2;
     int ty = icon->y + DESK_ICON_SZ + 5;
     gui_draw_text_shadow(tx, ty, (char *)icon->label, COL_LABEL_TEXT, COL_LABEL_SHADOW);
@@ -1169,7 +1189,7 @@ static void gui_draw_chrome(int ax, int ay, int aw, int ah, const char *title,
     /* title text (always solid) */
     unsigned char txt_col = active ? (unsigned char)COL_TEXT_PRIMARY
                                    : (unsigned char)COL_TEXT_SECONDARY;
-    vga_draw_string(ax + 8, ay + 3, (char *)title, txt_col);
+    gui_text(ax + 8, ay + 3, title, txt_col);
 
     /* ---- traffic-light discs (top-right), 12x12 hit boxes unchanged ---- */
     int bx = ax + aw - 2;
@@ -1891,8 +1911,9 @@ static void modal_draw(void)
         gui_fill_disc(cx + 9, cy + ch / 2, 3, COL_BTN_MIN);            /* "minimized" marker */
         char buf[34]; int n = 0;
         while (modal_title[n] && n < 30) { buf[n] = modal_title[n]; n++; }
+        if (modal_title[n]) while (n > 0 && ((unsigned char)modal_title[n] & 0xC0) == 0x80) n--;
         buf[n] = 0;
-        vga_draw_string(cx + 18, cy + 4, buf, hot ? COL_MENU_HILITE_TEXT : COL_MENUTEXT);
+        gui_text(cx + 18, cy + 4, buf, hot ? COL_MENU_HILITE_TEXT : COL_MENUTEXT);
         return;
     }
     gui_draw_chrome(modal_x, modal_y, modal_w, modal_h, modal_title, 1, modal_max, 0);
@@ -2189,8 +2210,9 @@ static void uw_draw_chips(void)                    /* 最小化的窗口：桌�
         gui_fill_disc(cx + 9, cy + ch / 2, 3, COL_BTN_MIN);
         char buf[16]; int n = 0;
         while (u->title[n] && n < 14) { buf[n] = u->title[n]; n++; }
+        if (u->title[n]) while (n > 0 && ((unsigned char)u->title[n] & 0xC0) == 0x80) n--;
         buf[n] = 0;
-        vga_draw_string(cx + 18, cy + 4, buf, hot ? COL_MENU_HILITE_TEXT : COL_MENUTEXT);
+        gui_text(cx + 18, cy + 4, buf, hot ? COL_MENU_HILITE_TEXT : COL_MENUTEXT);
     }
 }
 

@@ -2,6 +2,7 @@
  *   mounts   the VFS mount table: slot name -> filesystem type (IDE0..IDE3 on a hard-disk boot,
  *            RAM0 (+CD0 from Day 63) on a live CD)
  *   cdinfo   boot medium, the BIOS boot info block, every ATAPI drive found, which one is the boot CD */
+#include "../../lib/i18n.h"
 #include "../../core/kernel.h"
 #include "../../core/bootinfo.h"
 #include "../../core/live.h"
@@ -170,4 +171,17 @@ void cmd_lang(terminal_t *t, int argc, char **argv)
     }
     snprintf(b, sizeof b, "language: %s  (font checksum 0x%08x)\n", font24_charset(), font24_checksum());
     terminal_puts(t, b, TERM_COL_INFO);
+}
+
+/* DAY97: `ui` shows / sets the language of the built-in GUI text (title bars, menus, dock tooltips): `ui en` | `ui zh`.
+ * Chinese uses the charset chosen by `lang` (zh-CN Simplified, zh-TW Traditional). */
+void cmd_ui(terminal_t *t, int argc, char **argv)
+{
+    terminal_newline(t);
+    if (argc >= 2) {
+        int zh = !strcmp(argv[1], "zh");
+        if (!zh && strcmp(argv[1], "en")) { terminal_puts(t, "ui: usage: ui [en|zh]\n", TERM_COL_ERROR); return; }
+        if (ui_set_lang(zh) != 0) { terminal_puts(t, "ui: the Chinese font is not loaded\n", TERM_COL_ERROR); return; }
+    }
+    terminal_puts(t, ui_is_zh() ? "ui language: zh\n" : "ui language: en\n", TERM_COL_INFO);
 }

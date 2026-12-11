@@ -38,12 +38,14 @@ def session(m, label):
             out += [l for l in lines if re.fullmatch(r"[#.]{24}", l)][-12:]
         return out
     m.line("lang", 2); s = sq(m.screen()); check("[%s] default language is zh-CN with the original checksum" % label, "language:zh-CN" in s and SUM["zh-CN"] in s, s[-200:])
-    m.line("glyph U+9AD4", 2); check("[%s] zh-CN: U+9AD4 (體, Traditional only) is not available" % label, "notavailable" in sq(m.screen()))
+    check("[%s] zh-CN: 體 (U+9AD4, Traditional only) falls back to the zh-TW font (DAY97)" % label, glyph("U+9AD4") == host_tw(0x9AD4))
+    m.line("glyph U+9FA5", 2); check("[%s] zh-CN: U+9FA5 (in neither charset) is not available" % label, "notavailable" in sq(m.screen()))
     check("[%s] zh-CN: 中 = GB2312 bitmap" % label, glyph("U+4E2D") == host_cn(0x4E2D))
     m.line("lang zh-TW", 4); s = sq(m.screen()); check("[%s] `lang zh-TW` -> zh-TW, checksum matches the host" % label, "language:zh-TW" in s and SUM["zh-TW"] in s, s[-200:])
     check("[%s] zh-TW: 體 (U+9AD4) = Big5 bitmap" % label, glyph("U+9AD4") == host_tw(0x9AD4))
     check("[%s] zh-TW: 中 = Traditional-form bitmap" % label, glyph("U+4E2D") == host_tw(0x4E2D))
-    m.line("glyph U+4E9A", 2); check("[%s] zh-TW: 亚 (Simplified only) is not available" % label, "notavailable" in sq(m.screen()))
+    check("[%s] zh-TW: 亚 (U+4E9A, Simplified only) falls back to the zh-CN font (DAY97)" % label, glyph("U+4E9A") == host_cn(0x4E9A))
+    m.line("glyph U+9FA5", 2); check("[%s] zh-TW: U+9FA5 is not available" % label, "notavailable" in sq(m.screen()))
     m.line("lang klingon", 2); s = sq(m.screen()); check("[%s] unknown language refused, zh-TW stays" % label, "unknownlanguage" in s)
     m.line("lang", 2); check("[%s] still zh-TW after the refused switch" % label, "language:zh-TW" in sq(m.screen()))
     m.line("lang zh-CN", 4); s = sq(m.screen()); check("[%s] back to zh-CN: original checksum" % label, "language:zh-CN" in s and SUM["zh-CN"] in s, s[-200:])
