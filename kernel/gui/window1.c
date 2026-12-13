@@ -583,8 +583,9 @@ static void gui_draw_shadow_r(int x, int y, int w, int h, int r)
 /* DAY97: UI text. English UI + pure ASCII = the 8x8 font exactly as before; Chinese UI (`ui zh`) or any non-ASCII text = the 24-dot
  * font scaled to GUI_TXT_H px (CJK fallback zh-CN <-> zh-TW inside font24). Labels are English keys, translated by ui_tr() at draw time
  * (window titles stay English internally: they are also lookup keys). */
-#define GUI_TXT_H 14
-static int gui_txt_zh(const char *s) { if (ui_is_zh()) return 1; for (; *s; s++) if ((unsigned char)*s >= 0x80) return 1; return 0; }
+int g_hidpi;
+#define GUI_TXT_H (g_hidpi ? 24 : 14)
+static int gui_txt_zh(const char *s) { if (ui_is_zh() || g_hidpi) return 1; for (; *s; s++) if ((unsigned char)*s >= 0x80) return 1; return 0; }
 static int gui_text_w(const char *en)
 {
     const char *t = ui_tr(en);
@@ -593,7 +594,7 @@ static int gui_text_w(const char *en)
 static void gui_text(int x, int y, const char *en, unsigned char col)
 {
     const char *t = ui_tr(en);
-    if (gui_txt_zh(t)) vga_draw_text_scaled(x, y - 2, t, col, GUI_TXT_H);
+    if (gui_txt_zh(t)) vga_draw_text_scaled(x, y - (GUI_TXT_H - 8) / 2 + 1, t, col, GUI_TXT_H);
     else               vga_draw_string(x, y, (char *)t, col);
 }
 
@@ -690,8 +691,8 @@ typedef struct { const char *label; int act; } mitem_t;      /* label "-" = sepa
 #define MENU_LOGO  1
 #define MENU_APP   2
 #define MENU_HELP  3          /* DAY77f: the Programs menu and the power menu are gone (dock + logo menu cover them) */
-#define MENU_ITEM_H 15
-#define MENU_SEP_H  7
+#define MENU_ITEM_H (g_hidpi ? 28 : 15)
+#define MENU_SEP_H  (g_hidpi ? 9 : 7)
 
 static const mitem_t menu_logo[]  = { {"About LumaOS", A_ABOUT}, {"System Settings", A_SETTINGS},
                                       {"-", 0}, {"Shut Down", A_SHUTDOWN}, {"Restart", A_REBOOT} };
@@ -715,8 +716,21 @@ static const mitem_t *menu_items(int m, int *n)
 /* popup state (declared here: the menu helpers below need it) */
 static int popup_menu = 0;          /* 0 = none, MENU_* otherwise */
 
+/* DAY98b: HiDPI on/off: the bars change height, so the desktop rectangle changes -> every window is re-fitted (user windows get WE_RESIZE) */
+int gui_set_hidpi(int on)
+{
+    on = on ? 1 : 0;
+    if (on == g_hidpi) return 0;
+    int old_dw = DESK_W, old_dh = DESK_H;
+    g_hidpi = on;
+    gui_dock_layout();
+    gui_refit_windows(old_dw, old_dh);
+    popup_menu = 0;
+    return 0;
+}
+
 /* ---- menu-bar geometry (recomputed from the active window's title) ---- */
-#define MB_LOGO_W   78
+#define MB_LOGO_W   (26 + gui_text_w("LumaOS") + 4)     /* 78 with the 8x8 font */
 static char app_name[24];
 
 static void menubar_app_name(void)
@@ -806,7 +820,7 @@ static void popup_draw(int m)
             gui_round_rect(px + 4, ry, pw - 8, MENU_ITEM_H, 6, COL_MENU_HILITE);   /* pill */
             tc = COL_MENU_HILITE_TEXT;
         }
-        gui_text(px + 12, ry + 4, it[i].label, tc);
+        gui_text(px + 12, ry + (MENU_ITEM_H - 8) / 2 + 1, it[i].label, tc);
         ry += MENU_ITEM_H;
     }
 }
@@ -832,21 +846,22 @@ void gui_draw_menubar(void)
     unsigned char t_help = (popup_menu == MENU_HELP) ? COL_MENU_HILITE_TEXT : COL_MENUTEXT;
 
     /* logo: small rounded tile with an "L" */
-    gui_draw_tile(8, 4, 12, COL_ICON_INFO);
-    vga_draw_rect(12, 7, 2, 6, COL_ICON_GLYPH);
-    vga_draw_rect(12, 11, 5, 2, COL_ICON_GLYPH);
-    gui_draw_text_bold(26, 6, "LumaOS", t_logo);
+    int mdy = (MENUBAR_H - 20) / 2;
+    gui_draw_tile(8, 4 + mdy, 12, COL_ICON_INFO);
+    vga_draw_rect(12, 7 + mdy, 2, 6, COL_ICON_GLYPH);
+    vga_draw_rect(12, 11 + mdy, 5, 2, COL_ICON_GLYPH);
+    gui_draw_text_bold(26, (MENUBAR_H - 8) / 2, "LumaOS", t_logo);
 
     int x, w;
     menubar_title_rect(MENU_APP, &x, &w);
-    gui_draw_text_bold(x + 7, 6, app_name, t_app);
+    gui_draw_text_bold(x + 7, (MENUBAR_H - 8) / 2, app_name, t_app);
     menubar_title_rect(MENU_HELP, &x, &w);
-    gui_text(x + 7, 6, "Help", t_help);
+    gui_text(x + 7, (MENUBAR_H - 8) / 2, "Help", t_help);
 
     /* right side: only the display mode (DAY77f: the "+ New Terminal" button and the power icon were duplicates
      * of the App menu / logo menu entries and were removed) */
     char *mode = vga_gfx_is_svga() ? "SVGA 32bpp" : "BGA 8bpp";
-    vga_draw_string(SCREEN_W - 10 - (int)strlen(mode) * 8, 6, mode, COL_TEXT_SECONDARY);
+    gui_text(SCREEN_W - 10 - gui_text_w(mode), (MENUBAR_H - 8) / 2, mode, COL_TEXT_SECONDARY);
 
     if (popup_menu) popup_draw(popup_menu);
 }
@@ -943,6 +958,7 @@ void gui_draw_dock(void)
 }
 
 /* DAY85b: Dock 的悬停提示单独画，在所有窗口（内置 + 用户）之后——否则会被盖在窗口下面 */
+#define TIP_H (g_hidpi ? 32 : 16)
 static void gui_draw_dock_tooltip(void)
 {
     if (g_dock_pos == DOCK_HIDDEN) return;
@@ -950,17 +966,17 @@ static void gui_draw_dock_tooltip(void)
     int hov = dock_hover_item(mouse_x, mouse_y);
     if (hov >= 0) {
         dock_item_t *d = &dock_items[hov];
-        int tw = gui_text_w(d->label) + 12;
+        int tw = gui_text_w(d->label) + (g_hidpi ? 20 : 12);
         int tx, ty;
-        if (g_dock_pos == DOCK_BOTTOM)      { tx = d->x + DOCK_ICON_SZ / 2 - tw / 2; ty = dy - 20; }
-        else if (g_dock_pos == DOCK_RIGHT)  { tx = dx - tw - 4; ty = d->y + DOCK_ICON_SZ / 2 - 8; }
-        else                                { tx = dx + dw + 4; ty = d->y + DOCK_ICON_SZ / 2 - 8; }
+        if (g_dock_pos == DOCK_BOTTOM)      { tx = d->x + DOCK_ICON_SZ / 2 - tw / 2; ty = dy - TIP_H - 4; }
+        else if (g_dock_pos == DOCK_RIGHT)  { tx = dx - tw - 4; ty = d->y + DOCK_ICON_SZ / 2 - TIP_H / 2; }
+        else                                { tx = dx + dw + 4; ty = d->y + DOCK_ICON_SZ / 2 - TIP_H / 2; }
         if (tx < 2) tx = 2;
         if (tx + tw > SCREEN_W - 2) tx = SCREEN_W - 2 - tw;
-        gui_draw_shadow_r(tx, ty, tw, 16, 5);
-        gui_round_rect(tx, ty, tw, 16, 5, COL_PANEL_BORDER);
-        gui_round_rect(tx + 1, ty + 1, tw - 2, 14, 4, COL_POPUP_BG);
-        gui_text(tx + 6, ty + 4, d->label, COL_MENUTEXT);
+        gui_draw_shadow_r(tx, ty, tw, TIP_H, 5);
+        gui_round_rect(tx, ty, tw, TIP_H, 5, COL_PANEL_BORDER);
+        gui_round_rect(tx + 1, ty + 1, tw - 2, TIP_H - 2, 4, COL_POPUP_BG);
+        gui_text(tx + (g_hidpi ? 10 : 6), ty + (TIP_H - 8) / 2, d->label, COL_MENUTEXT);
     }
 }
 
@@ -1189,12 +1205,12 @@ static void gui_draw_chrome(int ax, int ay, int aw, int ah, const char *title,
     /* title text (always solid) */
     unsigned char txt_col = active ? (unsigned char)COL_TEXT_PRIMARY
                                    : (unsigned char)COL_TEXT_SECONDARY;
-    gui_text(ax + 8, ay + 3, title, txt_col);
+    gui_text(ax + 8, ay + (TITLEBAR_H - 9) / 2, title, txt_col);
 
     /* ---- traffic-light discs (top-right), 12x12 hit boxes unchanged ---- */
     int bx = ax + aw - 2;
     bx -= WIN_BTN_W;
-    int clx = bx, cly = ay + 2;
+    int clx = bx, cly = ay + (TITLEBAR_H - WIN_BTN_H) / 2;
     unsigned char off = (unsigned char)COL_DGRAY;
 
     gui_fill_disc(clx + 6, cly + 6, 5, active ? (unsigned char)COL_BTN_CLOSE : off);
@@ -1247,7 +1263,8 @@ static int chrome_button_at(int x, int y, int wx, int wy, int ww)
     int clx  = bx_right - WIN_BTN_W;
     int mxbx = clx  - WIN_BTN_W - 1;
     int mnbx = mxbx - WIN_BTN_W - 1;
-    if (y < wy + 2 || y >= wy + 2 + WIN_BTN_H) return 0;
+    int bdy = (TITLEBAR_H - WIN_BTN_H) / 2;
+    if (y < wy + bdy || y >= wy + bdy + WIN_BTN_H) return 0;
     if (x >= clx  && x < clx  + WIN_BTN_W) return 1;
     if (x >= mxbx && x < mxbx + WIN_BTN_W) return 2;
     if (x >= mnbx && x < mnbx + WIN_BTN_W) return 3;
@@ -1797,12 +1814,19 @@ static int   modal_drag = 0, modal_dox = 0, modal_doy = 0;
 static char  modal_title[48];
 static void (*g_modal_draw)(int, int, int, int) = (void (*)(int,int,int,int))0;
 
-#define MODAL_CHIP_H 16
+#define MODAL_CHIP_H (g_hidpi ? 28 : 16)
+/* the chip text: the title cut to `maxn` bytes on a UTF-8 boundary (DAY97/98) */
+static void chip_label(const char *t, int maxn, char *buf)
+{
+    int n = 0;
+    while (t[n] && n < maxn) { buf[n] = t[n]; n++; }
+    if (t[n]) while (n > 0 && ((unsigned char)t[n] & 0xC0) == 0x80) n--;
+    buf[n] = 0;
+}
 static void modal_chip_rect(int *x, int *y, int *w, int *h)
 {
-    int n = (int)strlen(modal_title);
-    if (n > 30) n = 30;
-    *w = n * 8 + 28; *h = MODAL_CHIP_H;
+    char lb[34]; chip_label(modal_title, 30, lb);
+    *w = gui_text_w(lb) + 28; *h = MODAL_CHIP_H;
     *x = DESK_X + 8; *y = DESK_Y + DESK_H - MODAL_CHIP_H - 6;
 }
 
@@ -1913,7 +1937,7 @@ static void modal_draw(void)
         while (modal_title[n] && n < 30) { buf[n] = modal_title[n]; n++; }
         if (modal_title[n]) while (n > 0 && ((unsigned char)modal_title[n] & 0xC0) == 0x80) n--;
         buf[n] = 0;
-        gui_text(cx + 18, cy + 4, buf, hot ? COL_MENU_HILITE_TEXT : COL_MENUTEXT);
+        gui_text(cx + 18, cy + (ch - 8) / 2, buf, hot ? COL_MENU_HILITE_TEXT : COL_MENUTEXT);
         return;
     }
     gui_draw_chrome(modal_x, modal_y, modal_w, modal_h, modal_title, 1, modal_max, 0);
@@ -2075,16 +2099,15 @@ static int uw_chip_shown(int id) { return uw[id].used && uw[id].min && !uw_has_d
 
 static void uw_chip_rect(int id, int *x, int *y, int *w, int *h)
 {
-    int n = (int)strlen(uw[id].title);
-    if (n > 14) n = 14;
+    char lb[34]; chip_label(uw[id].title, 14, lb);
     int xx = DESK_X + 8;
     for (int i = 0; i < id; i++) {                 /* 前面已最小化的窗口的标签占掉的宽度 */
         if (uw_chip_shown(i)) {
-            int m = (int)strlen(uw[i].title); if (m > 14) m = 14;
-            xx += m * 8 + 28 + 6;
+            char l2[34]; chip_label(uw[i].title, 14, l2);
+            xx += gui_text_w(l2) + 28 + 6;
         }
     }
-    *w = n * 8 + 28; *h = MODAL_CHIP_H; *x = xx; *y = DESK_Y + DESK_H - MODAL_CHIP_H - 6;
+    *w = gui_text_w(lb) + 28; *h = MODAL_CHIP_H; *x = xx; *y = DESK_Y + DESK_H - MODAL_CHIP_H - 6;
 }
 
 static void uw_toggle_max(int id)
@@ -2212,7 +2235,7 @@ static void uw_draw_chips(void)                    /* 最小化的窗口：桌�
         while (u->title[n] && n < 14) { buf[n] = u->title[n]; n++; }
         if (u->title[n]) while (n > 0 && ((unsigned char)u->title[n] & 0xC0) == 0x80) n--;
         buf[n] = 0;
-        gui_text(cx + 18, cy + 4, buf, hot ? COL_MENU_HILITE_TEXT : COL_MENUTEXT);
+        gui_text(cx + 18, cy + (ch - 8) / 2, buf, hot ? COL_MENU_HILITE_TEXT : COL_MENUTEXT);
     }
 }
 
@@ -2680,7 +2703,7 @@ void gui_handle_mouse(int x, int y, int left, int right)
              * themselves, otherwise it would swallow title-bar drags. */
             int bx_right = w->x + w->w - 2;
             int mnbx = bx_right - WIN_BTN_W - 1 - WIN_BTN_W - 1 - WIN_BTN_W;
-            if (y >= w->y+2 && y < w->y+2+WIN_BTN_H &&
+            if (y >= w->y+(TITLEBAR_H - WIN_BTN_H) / 2 && y < w->y+(TITLEBAR_H - WIN_BTN_H) / 2+WIN_BTN_H &&
                 x >= mnbx  && x < bx_right) {
                 int b = chrome_button_at(x, y, w->x, w->y, w->w);
                 if (b == 1) { gui_close_window(i);    return; }

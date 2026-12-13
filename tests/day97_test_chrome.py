@@ -73,7 +73,7 @@ try:
     im = shot("d97zh")
     for (tw, label, app, help_) in ((0, "zh-CN", "终端", "帮助"), (1, "zh-TW", "終端", "說明")):
         if tw: cmd("lang zh-TW"); im = shot("d97tw")
-        ax = 84; hx = ax + width(app, tw) + 14
+        ax = 26 + width("LumaOS", tw) + 4 + 6; hx = ax + width(app, tw) + 14      # the logo width follows the text width (DAY98b)
         ok, got, want = region_matches(im, ax + 7, 4, app, tw, bold=True)
         check("[%s] menu bar app name '%s' (bold) pixel-identical to the scaled font" % (label, app), ok, (got, want))
         ok, got, want = region_matches(im, hx + 7, 4, help_, tw)

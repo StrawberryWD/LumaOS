@@ -3,6 +3,7 @@
  *            RAM0 (+CD0 from Day 63) on a live CD)
  *   cdinfo   boot medium, the BIOS boot info block, every ATAPI drive found, which one is the boot CD */
 #include "../../lib/i18n.h"
+#include "../../gui/gui.h"   /* DAY98b: g_hidpi / gui_set_hidpi */
 #include "../../core/kernel.h"
 #include "../../core/bootinfo.h"
 #include "../../core/live.h"
@@ -67,9 +68,15 @@ void cmd_cdinfo(terminal_t *t, int argc, char **argv)
 /* `font`: where the glyphs in use came from (+ checksum, the same number tools/mkfont.py prints) */
 void cmd_font(terminal_t *t, int argc, char **argv)
 {
-    (void)argc; (void)argv;
     char b[96];
     terminal_newline(t);
+    if (argc >= 2 && !strcmp(argv[1], "-b")) {            /* DAY98: glyph cache benchmark */
+        if (!font24_ready()) { terminal_puts(t, "font: the 24-dot fonts are not loaded\n", TERM_COL_ERROR); return; }
+        unsigned cold, warm; font24_bench(300, &cold, &warm);
+        snprintf(b, sizeof b, "300 rounds of 3 labels @14px: cold (no cache) %u ms, warm (cached) %u ms\n", cold, warm);
+        terminal_puts(t, b, TERM_COL_INFO);
+        return;
+    }
     snprintf(b, sizeof b, "Font source : %s\n", font_source());
     terminal_puts(t, b, TERM_COL_INFO);
     snprintf(b, sizeof b, "Glyphs      : 95 (ASCII 32..126), 8x8\n");
@@ -81,6 +88,9 @@ void cmd_font(terminal_t *t, int argc, char **argv)
         snprintf(b, sizeof b, "Font24      : %s [%s]\n", font24_source(), font24_charset());
         terminal_puts(t, b, TERM_COL_INFO);
         snprintf(b, sizeof b, "  asc24 proportional x24, hzk24 24x24 (GB2312 94x94), checksum 0x%08X\n", font24_checksum());
+        terminal_puts(t, b, TERM_COL_DEFAULT);
+        unsigned gh, gm; font24_cache_stats(&gh, &gm);
+        snprintf(b, sizeof b, "  glyph cache : %u hits, %u misses (512 entries, direct-mapped)\n", gh, gm);
         terminal_puts(t, b, TERM_COL_DEFAULT);
     } else terminal_puts(t, "Font24      : not loaded\n", TERM_COL_ERROR);
 }
@@ -179,8 +189,14 @@ void cmd_ui(terminal_t *t, int argc, char **argv)
 {
     terminal_newline(t);
     if (argc >= 2) {
+        if (!strcmp(argv[1], "hidpi")) {                      /* DAY98b: bigger chrome text */
+            if (argc < 3 || (strcmp(argv[2], "on") && strcmp(argv[2], "off"))) { terminal_puts(t, "ui: usage: ui hidpi on|off\n", TERM_COL_ERROR); return; }
+            gui_set_hidpi(!strcmp(argv[2], "on"));
+            terminal_puts(t, g_hidpi ? "ui hidpi: on\n" : "ui hidpi: off\n", TERM_COL_INFO);
+            return;
+        }
         int zh = !strcmp(argv[1], "zh");
-        if (!zh && strcmp(argv[1], "en")) { terminal_puts(t, "ui: usage: ui [en|zh]\n", TERM_COL_ERROR); return; }
+        if (!zh && strcmp(argv[1], "en")) { terminal_puts(t, "ui: usage: ui [en|zh|hidpi on|off]\n", TERM_COL_ERROR); return; }
         if (ui_set_lang(zh) != 0) { terminal_puts(t, "ui: the Chinese font is not loaded\n", TERM_COL_ERROR); return; }
     }
     terminal_puts(t, ui_is_zh() ? "ui language: zh\n" : "ui language: en\n", TERM_COL_INFO);

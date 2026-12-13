@@ -4,6 +4,7 @@
 #include "../core/kernel.h"
 #include "../fs/iso9660/iso9660.h"
 #include "../fs/lmfs/lmfs.h"
+#include "../core/clock.h"
 
 static int  g_ready;
 static char g_src[48] = "(not loaded)";
@@ -98,6 +99,7 @@ static int load_all(void)           /* zh-CN is required; zh-TW is optional (an 
     if (r < 0) return r;
     for (int i = 1; i < N_SETS; i++) load_hzk(&g_sets[i]);
     update_checksum(); update_src(); g_ready = 1;
+    font24_cache_flush();
     return 0;
 }
 
@@ -211,6 +213,40 @@ int font24_text_width(const char *utf8)
  * Each output pixel covers a (24/H x w/ow) block of the 24-dot glyph; it is inked when >= 40 % of that block is. Integer math only. */
 static int sc_w(int w, int H) { int r = (w * H + 12) / 24; return r < 1 ? 1 : r; }
 
+/* DAY98: glyph cache. The scaled bitmap of a glyph never changes, but computing it costs H*ow*(~2x2..3x3) reads per glyph, and the GUI redraws
+ * the same few labels every frame. Direct-mapped table of 512 entries keyed by (address of the 24-dot source bitmap, H): the source address
+ * identifies the glyph AND the charset it was resolved from, so a zh-CN <-> zh-TW switch needs no flush (a changed priority simply resolves
+ * to other addresses). One probe = one multiply, a shift and two compares; a collision just recomputes (no chains, no allocation). */
+#define GC_N 512
+typedef struct { const uint8_t *key; uint8_t H, ow; uint8_t bits[24 * 3]; } gc_t;      /* bits: H rows x 3 bytes, MSB = leftmost (ow <= 24) */
+static gc_t g_gc[GC_N];
+static unsigned g_gc_hit, g_gc_miss;
+
+void font24_cache_flush(void) { for (int i = 0; i < GC_N; i++) g_gc[i].key = 0; }
+void font24_cache_stats(unsigned *hits, unsigned *misses) { *hits = g_gc_hit; *misses = g_gc_miss; }
+static unsigned gc_slot(const uint8_t *src, int H)
+{
+    unsigned off = (unsigned)((uintptr_t)src - FONT24_ARENA) >> 3;                  /* glyph start addresses are 8-byte aligned */
+    return ((off * 2654435761u) >> 23 ^ (unsigned)H * 37u) & (GC_N - 1);
+}
+
+static void scale_into(gc_t *e, const glyph24_t *g, int H, int ow)
+{
+    for (int i = 0; i < H * 3; i++) e->bits[i] = 0;
+    for (int oy = 0; oy < H; oy++) {
+        int sy0 = oy * 24 / H, sy1 = ((oy + 1) * 24 + H - 1) / H; if (sy1 > 24) sy1 = 24;
+        for (int ox = 0; ox < ow; ox++) {
+            int sx0 = ox * g->w / ow, sx1 = ((ox + 1) * g->w + ow - 1) / ow; if (sx1 > g->w) sx1 = g->w;
+            int ink = 0, tot = 0;
+            for (int sy = sy0; sy < sy1; sy++) {
+                const uint8_t *r = g->bits + sy * g->bytes_per_row;
+                for (int sx = sx0; sx < sx1; sx++) { tot++; if (r[sx >> 3] & (0x80 >> (sx & 7))) ink++; }
+            }
+            if (tot && ink * 100 >= 40 * tot) e->bits[oy * 3 + (ox >> 3)] |= (uint8_t)(0x80 >> (ox & 7));
+        }
+    }
+}
+
 static int draw_glyph_scaled(px_fn px, int x, int y, uint32_t cp, unsigned char color, int H)
 {
     glyph24_t g;
@@ -221,18 +257,12 @@ static int draw_glyph_scaled(px_fn px, int x, int y, uint32_t cp, unsigned char 
         return ow;
     }
     int ow = sc_w(g.w, H);
-    for (int oy = 0; oy < H; oy++) {
-        int sy0 = oy * 24 / H, sy1 = ((oy + 1) * 24 + H - 1) / H; if (sy1 > 24) sy1 = 24;
-        for (int ox = 0; ox < ow; ox++) {
-            int sx0 = ox * g.w / ow, sx1 = ((ox + 1) * g.w + ow - 1) / ow; if (sx1 > g.w) sx1 = g.w;
-            int ink = 0, tot = 0;
-            for (int sy = sy0; sy < sy1; sy++) {
-                const uint8_t *r = g.bits + sy * g.bytes_per_row;
-                for (int sx = sx0; sx < sx1; sx++) { tot++; if (r[sx >> 3] & (0x80 >> (sx & 7))) ink++; }
-            }
-            if (tot && ink * 100 >= 40 * tot) px(x + ox, y + oy, color);
-        }
-    }
+    gc_t *e = &g_gc[gc_slot(g.bits, H)];
+    if (e->key == g.bits && e->H == H) g_gc_hit++;
+    else { g_gc_miss++; scale_into(e, &g, H, ow); e->key = g.bits; e->H = (uint8_t)H; e->ow = (uint8_t)ow; }
+    for (int oy = 0; oy < H; oy++)
+        for (int ox = 0; ox < ow; ox++)
+            if (e->bits[oy * 3 + (ox >> 3)] & (0x80 >> (ox & 7))) px(x + ox, y + oy, color);
     return ow;
 }
 
@@ -253,3 +283,18 @@ int font24_text_width_scaled(const char *utf8, int H)
 extern void vga_put_pixel(int x, int y, unsigned char color);
 int vga_draw_text24(int x, int y, const char *utf8, unsigned char color) { return font24_draw_text_with(vga_put_pixel, x, y, utf8, color); }
 int vga_draw_text_scaled(int x, int y, const char *utf8, unsigned char color, int H) { return font24_draw_text_scaled_with(vga_put_pixel, x, y, utf8, color, H); }
+
+/* DAY98: `font -b` benchmark: draw the same label set `iters` times with the cache flushed before every round (cold = every glyph recomputed,
+ * what DAY97 did every frame) and with a warm cache. Pixels go to a counting sink, so only the glyph work is measured. */
+static unsigned g_sink;
+static void sink_px(int x, int y, unsigned char c) { g_sink += (unsigned)(x + y + c); }
+void font24_bench(int iters, unsigned *cold_ms, unsigned *warm_ms)
+{
+    static const char *lab[] = { "终端 设置 资源管理器 Hello", "關於 LumaOS 系統設定 檔案總管", "新建终端 最小化 缩放 关闭窗口" };
+    unsigned t0 = clock_ms();
+    for (int i = 0; i < iters; i++) { font24_cache_flush(); for (int k = 0; k < 3; k++) font24_draw_text_scaled_with(sink_px, 0, 0, lab[k], 1, 14); }
+    unsigned t1 = clock_ms();
+    for (int i = 0; i < iters; i++) for (int k = 0; k < 3; k++) font24_draw_text_scaled_with(sink_px, 0, 0, lab[k], 1, 14);
+    unsigned t2 = clock_ms();
+    *cold_ms = t1 - t0; *warm_ms = t2 - t1;
+}

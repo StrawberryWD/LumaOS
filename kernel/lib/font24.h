@@ -42,5 +42,8 @@ int vga_draw_text24(int x, int y, const char *utf8, unsigned char color);
 /* DAY97: the same glyphs scaled to H px high (GUI title bars / menus use 14); fallback: active charset, then the other, then a box */
 int font24_draw_text_scaled_with(font24_px_fn px, int x, int y, const char *utf8, unsigned char color, int H);
 int font24_text_width_scaled(const char *utf8, int H);
+void font24_cache_flush(void);                                        /* DAY98: glyph cache (scaled bitmaps) */
+void font24_cache_stats(unsigned *hits, unsigned *misses);
+void font24_bench(int iters, unsigned *cold_ms, unsigned *warm_ms);
 int vga_draw_text_scaled(int x, int y, const char *utf8, unsigned char color, int H);
 #endif
