@@ -14,10 +14,13 @@ static unsigned g_sum;
  * (asc24 | hzk24 | hzk24t); the active charset is searched first and the other one is the fallback, so a character that the
  * active charset lacks (e.g. 體 under zh-CN, 国 under zh-TW) is still drawn from the other font; only if neither has it is a box drawn. */
 #include "charmap.h"
-typedef struct { const char *id; const charmap_t *map; const char *cd_name, *hd_name; uint32_t glyphs, off; int loaded; } charset_t;
+typedef struct { const char *id; const charmap_t *map; const char *cd_name, *hd_name; uint32_t glyphs, off, loaded;
+                 const char *cd14, *hd14; uint32_t off14, loaded14; } charset_t;
 static charset_t g_sets[] = {
-    { "zh-CN", &charmap_gb2312, "FONTS/HZK24.BIN",  "System/Fonts/hzk24.bin",  94 * 94, ASC24_BYTES, 0 },
-    { "zh-TW", &charmap_big5,   "FONTS/HZK24T.BIN", "System/Fonts/hzk24t.bin", 13706,   ASC24_BYTES + 94 * 94 * 72, 0 },
+    { "zh-CN", &charmap_gb2312, "FONTS/HZK24.BIN",  "System/Fonts/hzk24.bin",  94 * 94, ASC24_BYTES, 0,
+      "FONTS/HZK14.BIN",  "System/Fonts/hzk14.bin",  ASC24_BYTES + 94 * 94 * 72 + 13706 * 72 + ASC14_BYTES, 0 },
+    { "zh-TW", &charmap_big5,   "FONTS/HZK24T.BIN", "System/Fonts/hzk24t.bin", 13706,   ASC24_BYTES + 94 * 94 * 72, 0,
+      "FONTS/HZK14T.BIN", "System/Fonts/hzk14t.bin", ASC24_BYTES + 94 * 94 * 72 + 13706 * 72 + ASC14_BYTES + 94 * 94 * 32, 0 },
 };
 #define N_SETS ((int)(sizeof g_sets / sizeof g_sets[0]))
 static int g_set;                                        /* active charset index */
@@ -64,32 +67,61 @@ static void update_src(void)
     memcpy(g_src + n, g_set ? " (zh-TW)" : " (zh-CN)", 9);
 }
 
-/* the CJK font of charset `cs` from the current medium */
-static int load_hzk(charset_t *cs)
+/* one font file from the current medium into dst. CD0: the whole file (64 KB chunks). HD0: LMFS 1.0 files max 264 KB, so the installer split it into
+ * name.0 .. name.N of `part` bytes (the last one shorter). 0 = ok */
+static int load_blob(const char *cd_name, const char *hd_name, uint32_t total, uint32_t part, uint8_t *dst)
 {
-    uint32_t total = cs->glyphs * 72u; uint8_t *dst = hzk_of(cs);
-    cs->loaded = 0;
     if (g_medium == 1) {
         iso_entry_t e;
-        if (iso9660_lookup(cs->cd_name, &e) != 0 || e.size != total) return -2;
+        if (iso9660_lookup(cd_name, &e) != 0 || e.size != total) return -2;
         for (uint32_t pos = 0; pos < total; ) {
             uint32_t n = total - pos < 65536u ? total - pos : 65536u;
             if (iso9660_read(&e, pos, dst + pos, n) != (int)n) return -3;
             pos += n;
         }
-    } else {            /* HD0: LMFS 1.0 files max 264 KB, the installer splits a font into name.0 .. name.N of HZK24_PART_BYTES (the last one shorter) */
-        char nm[48]; size_t l = strlen(cs->hd_name);
-        memcpy(nm, cs->hd_name, l);
+    } else {
+        char nm[48]; size_t l = strlen(hd_name);
+        memcpy(nm, hd_name, l);
         nm[l] = '.'; nm[l + 2] = 0;
-        for (uint32_t part = 0, pos = 0; pos < total; part++, pos += HZK24_PART_BYTES) {
-            uint32_t n = total - pos < HZK24_PART_BYTES ? total - pos : HZK24_PART_BYTES;
-            nm[l + 1] = (char)('0' + part);
-            if (read_exact(g_lf, nm, dst + pos, n) != (int)n) return -2 - (int)part;
+        for (uint32_t k = 0, pos = 0; pos < total; k++, pos += part) {
+            uint32_t n = total - pos < part ? total - pos : part;
+            nm[l + 1] = (char)('0' + k);
+            if (read_exact(g_lf, nm, dst + pos, n) != (int)n) return -2 - (int)k;
         }
     }
-    int r = validate(cs);
+    return 0;
+}
+
+/* the 24-dot CJK font of charset `cs` */
+static int load_hzk(charset_t *cs)
+{
+    cs->loaded = 0;
+    int r = load_blob(cs->cd_name, cs->hd_name, cs->glyphs * 72u, HZK24_PART_BYTES, hzk_of(cs));
+    if (r < 0) return r;
+    r = validate(cs);
     if (r == 0) cs->loaded = 1;
     return r;
+}
+
+/* DAY99: the crisp 14 px UI font (16x16 cells): asc14 + one hz14 per charset. Optional: without it the GUI falls back to the scaled 24-dot font. */
+#define HZ14_PART 131072u
+static int g_asc14_ok;
+static uint8_t *asc14_base(void) { return (uint8_t *)(uintptr_t)(FONT24_ARENA + ASC24_BYTES + 94 * 94 * 72 + 13706 * 72); }
+static uint8_t *hz14_of(const charset_t *cs) { return (uint8_t *)(uintptr_t)(FONT24_ARENA + cs->off14); }
+static void load_ui14(void)
+{
+    g_asc14_ok = 0;
+    for (int i = 0; i < N_SETS; i++) g_sets[i].loaded14 = 0;
+    if (g_medium == 1) { if (iso9660_read_file("FONTS/ASC14.BIN", asc14_base(), ASC14_BYTES) != (int)ASC14_BYTES) return; }
+    else if (read_exact(g_lf, "System/Fonts/asc14.bin", asc14_base(), ASC14_BYTES) != (int)ASC14_BYTES) return;
+    if (!asc14_base()['A' ] || !nonblank(asc14_base() + 256 + 'A' * 32, 32)) return;
+    g_asc14_ok = 1;
+    for (int i = 0; i < N_SETS; i++) {
+        charset_t *cs = &g_sets[i];
+        if (load_blob(cs->cd14, cs->hd14, cs->glyphs * 32u, HZ14_PART, hz14_of(cs)) != 0) continue;
+        int gi = charmap_lookup(cs->map, 0x4E2D);
+        if (gi >= 0 && nonblank(hz14_of(cs) + (uint32_t)gi * 32, 32)) cs->loaded14 = 1;
+    }
 }
 
 static int load_all(void)           /* zh-CN is required; zh-TW is optional (an older install without hzk24t still boots) */
@@ -98,6 +130,7 @@ static int load_all(void)           /* zh-CN is required; zh-TW is optional (an 
     int r = load_hzk(&g_sets[0]);
     if (r < 0) return r;
     for (int i = 1; i < N_SETS; i++) load_hzk(&g_sets[i]);
+    load_ui14();
     update_checksum(); update_src(); g_ready = 1;
     font24_cache_flush();
     return 0;
@@ -153,6 +186,24 @@ int font_get_glyph(uint32_t cp, glyph24_t *g)
     return -1;
 }
 
+/* ---- DAY99: the 14 px UI font (title bars, menus, tooltips) ------------------------------------------------------ */
+#define UI14_ADV 15            /* CJK advance: 14 px glyph + 1 px gap */
+int font14_ready(void) { return g_ready && g_asc14_ok; }
+
+typedef struct { int w; const uint8_t *bits; } g14_t;          /* 16 rows x 2 bytes, MSB = leftmost */
+static int get14(uint32_t cp, g14_t *g)
+{
+    if (cp >= 32 && cp <= 126) { g->w = asc14_base()[cp]; g->bits = asc14_base() + 256 + cp * 32u; return 0; }
+    for (int k = 0; k < N_SETS; k++) {                      /* active charset first, then the other, as for the 24-dot font */
+        const charset_t *cs = &g_sets[(g_set + k) % N_SETS];
+        if (!cs->loaded14) continue;
+        int gi = charmap_lookup(cs->map, cp);
+        if (gi < 0) continue;
+        g->w = UI14_ADV; g->bits = hz14_of(cs) + (uint32_t)gi * 32u; return 0;
+    }
+    return -1;
+}
+
 uint32_t font_utf8_next(const char **sp)
 {
     const uint8_t *s = (const uint8_t *)*sp;
@@ -200,6 +251,34 @@ int font24_draw_text_with(px_fn px, int x, int y, const char *utf8, unsigned cha
         x += font24_draw_glyph_with(px, x, y, cp, color);
     }
     return x - x0;
+}
+
+int font14_draw_text_with(px_fn px, int x, int y, const char *utf8, unsigned char color)
+{
+    int x0 = x;
+    for (uint32_t cp; (cp = font_utf8_next(&utf8)) != 0; ) {
+        g14_t g;
+        if (get14(cp, &g) != 0) {                                   /* missing: hollow box */
+            int w = cp < 0x2E80 ? 8 : UI14_ADV;
+            for (int i = 1; i < w - 2; i++) { px(x + i, y + 2, color); px(x + i, y + 13, color); }
+            for (int j = 2; j <= 13; j++)   { px(x + 1, y + j, color); px(x + w - 3, y + j, color); }
+            x += w; continue;
+        }
+        for (int row = 0; row < 16; row++) {
+            unsigned v = ((unsigned)g.bits[row * 2] << 8) | g.bits[row * 2 + 1];
+            if (!v) continue;
+            for (int col = 0; col < 16; col++) if (v & (0x8000u >> col)) px(x + col, y + row, color);
+        }
+        x += g.w;
+    }
+    return x - x0;
+}
+
+int font14_text_width(const char *utf8)
+{
+    int w = 0;
+    for (uint32_t cp; (cp = font_utf8_next(&utf8)) != 0; ) { g14_t g; w += get14(cp, &g) == 0 ? g.w : (cp < 0x2E80 ? 8 : UI14_ADV); }
+    return w;
 }
 
 int font24_text_width(const char *utf8)
@@ -282,6 +361,7 @@ int font24_text_width_scaled(const char *utf8, int H)
 
 extern void vga_put_pixel(int x, int y, unsigned char color);
 int vga_draw_text24(int x, int y, const char *utf8, unsigned char color) { return font24_draw_text_with(vga_put_pixel, x, y, utf8, color); }
+int vga_draw_text14(int x, int y, const char *utf8, unsigned char color) { return font14_draw_text_with(vga_put_pixel, x, y, utf8, color); }
 int vga_draw_text_scaled(int x, int y, const char *utf8, unsigned char color, int H) { return font24_draw_text_scaled_with(vga_put_pixel, x, y, utf8, color, H); }
 
 /* DAY98: `font -b` benchmark: draw the same label set `iters` times with the cache flushed before every round (cold = every glyph recomputed,

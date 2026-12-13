@@ -13,8 +13,9 @@
 #include <stdint.h>
 
 #define FONT24_ARENA        0x00800000u
-#define FONT24_ARENA_SIZE   0x00200000u   /* 2 MB (DAY97): asc24 (18688) + hzk24 (636192) + hzk24t (986832) all resident = 1641712 B */
+#define FONT24_ARENA_SIZE   0x00300000u   /* 3 MB (DAY99: + the 14 px UI fonts 729792 B). DAY97: 2 MB: asc24 (18688) + hzk24 (636192) + hzk24t (986832) all resident = 1641712 B */
 #define ASC24_BYTES         18688u        /* 256 width bytes + 256 glyphs x 72 B (proportional ASCII, lambda x 24) */
+#define ASC14_BYTES         8448u         /* DAY99: 256 widths + 256 x 32 B (16 rows x 2 B) */
 #define HZK24_BYTES         636192u
 #define HZK24_PART_BYTES    159048u
 
@@ -42,6 +43,11 @@ int vga_draw_text24(int x, int y, const char *utf8, unsigned char color);
 /* DAY97: the same glyphs scaled to H px high (GUI title bars / menus use 14); fallback: active charset, then the other, then a box */
 int font24_draw_text_scaled_with(font24_px_fn px, int x, int y, const char *utf8, unsigned char color, int H);
 int font24_text_width_scaled(const char *utf8, int H);
+/* DAY99: crisp 14 px UI font (hinted FreeType bitmaps in 16x16 cells, tools/mkfont14.py); same fallback rule (active charset, then the other, then a box) */
+int font14_ready(void);
+int font14_draw_text_with(font24_px_fn px, int x, int y, const char *utf8, unsigned char color);   /* y = top of the 16-row cell; returns the advance */
+int font14_text_width(const char *utf8);
+int vga_draw_text14(int x, int y, const char *utf8, unsigned char color);
 void font24_cache_flush(void);                                        /* DAY98: glyph cache (scaled bitmaps) */
 void font24_cache_stats(unsigned *hits, unsigned *misses);
 void font24_bench(int iters, unsigned *cold_ms, unsigned *warm_ms);

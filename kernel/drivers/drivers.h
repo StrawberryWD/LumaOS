@@ -23,6 +23,7 @@ extern int mouse_right_button;
 
 void mouse_init(void);
 void mouse_irq_handler(void);
+void mouse_poll_drain(void);        /* DAY98c: take pending aux bytes without waiting for the IRQ window */
 void mouse_get_position(int *x, int *y);
 void mouse_set_position(int x, int y);
 

@@ -12,7 +12,7 @@ fails = []
 def check(n, c, x=""):
     print(("PASS " if c else "FAIL ") + n)
     if not c: fails.append(n); print(x)
-hzkt = open("resources/fonts/hzk24t.bin", "rb").read(); check("hzk24t.bin is 986832 bytes (13706 x 72)", len(hzkt) == 986832)
+asc14, hz14, hz14t = [open("resources/fonts/%s.bin" % n, "rb").read() for n in ("asc14", "hzk14", "hzk14t")]; hzkt = open("resources/fonts/hzk24t.bin", "rb").read(); check("hzk24t.bin is 986832 bytes (13706 x 72)", len(hzkt) == 986832)
 asc = open("resources/fonts/asc24.bin", "rb").read(); hzk = open("resources/fonts/hzk24.bin", "rb").read()
 check("asc24.bin is 18688 bytes (256 widths + 256x72)", len(asc) == 18688); check("hzk24.bin is 636192 bytes", len(hzk) == 636192)
 ones = lambda rows: sum(r.count("1") for r in rows)
@@ -44,6 +44,8 @@ for iso in ("lumaos-5.0.iso", "lumaos-5.0-text.iso"):
     check("%s: FONTS/ASC24.BIN identical" % iso, f.get("FONTS/ASC24.BIN") == asc)
     check("%s: FONTS/HZK24.BIN identical" % iso, f.get("FONTS/HZK24.BIN") == hzk)
     check("%s: FONTS/HZK24T.BIN (Traditional) identical" % iso, f.get("FONTS/HZK24T.BIN") == hzkt)
+    for nm, ref in (("ASC14", asc14), ("HZK14", hz14), ("HZK14T", hz14t)):
+        check("%s: FONTS/%s.BIN (DAY99 UI font) identical" % (iso, nm), f.get("FONTS/%s.BIN" % nm) == ref)
     check("%s: the old FONTS/SYS8X8.FNT is still there" % iso, "FONTS/SYS8X8.FNT" in f)
 
 HD = "build-text/d92-disk.img"
@@ -69,5 +71,10 @@ check("hzk24.bin.0..3 concatenate to hzk24.bin", b"".join(parts) == hzk)
 pt = [find("System/Fonts/hzk24t.bin.%d" % i) for i in range(7)]
 check("hzk24t.bin.0..6: six parts of 159048 B + a shorter last one", all(len(x) == 159048 for x in pt[:6]) and len(pt[6]) == 986832 - 6 * 159048)
 check("hzk24t.bin.0..6 concatenate to hzk24t.bin", b"".join(pt) == hzkt)
+check("System/Fonts/asc14.bin on the target equals the source", find("System/Fonts/asc14.bin") == asc14)
+p14 = [find("System/Fonts/hzk14.bin.%d" % i) for i in range(3)]
+check("hzk14.bin.0..2 (131072 B parts, last shorter) concatenate to hzk14.bin", b"".join(p14) == hz14 and len(p14[0]) == 131072 and len(p14[2]) == 282752 - 2 * 131072)
+p14t = [find("System/Fonts/hzk14t.bin.%d" % i) for i in range(4)]
+check("hzk14t.bin.0..3 concatenate to hzk14t.bin", b"".join(p14t) == hz14t and len(p14t[0]) == 131072 and len(p14t[3]) == 438592 - 3 * 131072)
 check("System/Fonts/sys8x8.fnt still copied", len(find("System/Fonts/sys8x8.fnt")) > 700)
 print("\nFAILED: %s" % fails if fails else "\nALL PASS"); sys.exit(1 if fails else 0)

@@ -123,6 +123,20 @@ static int accel(int delta)
     return sign * abs;
 }
 
+/* ===== DAY98c: polled drain =====
+ * The GUI loop only takes interrupts for a few instructions per iteration (present(): sti; pump; cli), so under TCG a mouse packet
+ * (3-4 IRQ12 bytes) could sit in the controller for hundreds of ms -> laggy cursor and lost clicks (found by day91b/day85 on the vmware
+ * display). gui_modal_pump() now also drains the PS/2 aux bytes itself, with interrupts off (no race with the real IRQ handler).
+ * Only bytes flagged "aux" (0x20) are taken: keyboard bytes stay for the keyboard driver. */
+void mouse_irq_handler(void);
+void mouse_poll_drain(void)
+{
+    unsigned int fl;
+    __asm__ volatile ("pushf; pop %0; cli" : "=r"(fl) : : "memory");
+    for (int n = 0; n < 16 && (inb(MOUSE_STAT) & 0x21) == 0x21; n++) mouse_irq_handler();
+    if (fl & 0x200) __asm__ volatile ("sti" : : : "memory");
+}
+
 /* ===== IRQ12 handler ===== */
 void mouse_irq_handler(void)
 {

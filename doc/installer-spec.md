@@ -160,3 +160,14 @@ Ring 3 程序不能直接 `out` IDE 端口，新增受限系统调用（号接�
 - 注意：`ui zh` 时 Logo 的 "LumaOS" 也改用缩放字体，宽度随之变化（Day 97 的固定 84 px 起点不再成立）。
 - 尚未做：HiDPI 只放大「窗口框架」（标题栏、菜单栏、菜单、Dock 提示）；Terminal / Settings / Info 内容的字体在 Day 99–103；开关还没放进 Settings，也没有写入配置文件（每次开机默认关）。
 - 测试：`day98_test_cache.py`（`font -b` 冷/热 ≥ 3×；HiDPI 菜单栏、下拉菜单逐像素一致；关闭后菜单栏与原来逐像素相同）。
+
+## 17. Day 98c：14 px 清晰 UI 字库
+- 反馈：24 点阵缩到 14 px 太糊，HiDPI 的 24 px 又太大。缩小位图（面积采样+阈值）本质上会丢笔画；改为**直接用 FreeType 在 14 px 渲染并 hinting**（`ImageDraw.fontmode = "1"`，单色光栅器，笔画对齐像素网格），像 Windows XP 的 SimSun/Tahoma 点阵那样清晰。
+- `tools/mkfont14.py` 生成：`asc14.bin`（256 个宽度字节 + 256×32 B，8448 B，比例 ASCII）、`hzk14.bin`（GB2312 94×94×32 B = 282752 B）、`hzk14t.bin`（13706 个 Big5 字 × 32 B = 438592 B）。字形放在 **16×16 格**（每行 2 字节，MSB 在左），汉字前进 15 px（14 px 字 + 1 px 间隔），行高足够放进 16 px 标题栏（墨迹在第 1–14 行）。
+- 与 24 点阵共用同一套 charmap（字形序号相同），后备规则也相同：当前字符集 → 另一套 → 方框。
+- 内存：arena 再扩到 3 MB（`0x800000..0xB00000`，全部常驻 = 24 点阵 1641712 B + 14 px 729792 B），`PMM_BASE` = `0xB00000`，页框 1536 → 1280。
+- 安装器：`asc14.bin` 单文件；`hzk14.bin` 拆 3 份、`hzk14t.bin` 拆 4 份（每份 131072 B = 4096 字形，最后一份较短）；新增 `cdsplit32` 类型。14 px 字库缺失时 GUI 自动退回 Day 97 的缩放 24 点阵。
+- GUI：`gui_text()` 恒用 14 px 字库（含纯英文，菜单栏的 "LumaOS" 也是，Logo 宽度随字宽）；文字顶端按 8×8 约定给出、16 行格子垂直居中。下拉菜单项 15 → 18 px，Dock 提示 16 → 20 px（16 行的格子需要余量）。`ui hidpi on`：菜单栏 26、标题栏 24、菜单项 24、提示 24，字不变。
+- 测试 `day98c_test_ui14.py`：菜单栏/Help 下拉在英文、简体、正體、HiDPI 下与主机渲染逐像素一致；关闭 HiDPI 后菜单栏恢复；`font -b` 冷/热。Day 97 的缩放字体测试已移到 `tests/retired/`。
+- **文字不得超出边框**：`gui_text()` 带裁剪——设置 `g_clip_w` 后，过长文字截成「能放下的最长 UTF-8 前缀 + `..`」（不会切半个汉字）。已用于窗口标题（让出三个按钮的宽度）与桌面图标标签。测试 `day98c_test_clip.py`（`zhdemo -long` 开超长标题窗口，英文/简体/正體均检查标题墨迹离按钮 ≥ 4 px）。
+- **鼠标卡顿修复**：GUI 主循环只在 `present()` 里短暂开中断，PS/2 辅助口（IRQ12）会饿死，表现为 vmware 显示模式下点击丢失。新增 `mouse_poll_drain()`（关中断、最多 16 次轮询 0x64 的 AUX 位并调用 `mouse_irq_handler`），在 `gui_modal_pump()` 开头调用。day85 vmware 变体与 day91b 恢复通过。

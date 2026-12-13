@@ -44,15 +44,14 @@ extern int g_screen_w, g_screen_h;
 int  gui_set_resolution(int w, int h);   /* 0 = ok; re-fits every window */
 
 /* ===== UI Layout ===== */
-/* DAY98b: HiDPI mode (`ui hidpi on`): taller menu / title bars carrying the 24-dot font at its native size (no scaling), so the chrome text is
- * readable on a big/dense screen. Off (default) = the classic 20 / 16 px bars with the 14 px scaled font. gui_set_hidpi() re-fits every window. */
+/* DAY98b: HiDPI mode (`ui hidpi on`): roomier menu / title bars (26 / 24 px) around the same crisp 14 px UI font. Off (default) = the classic 20 / 16 px bars with the 14 px scaled font. gui_set_hidpi() re-fits every window. */
 extern int g_hidpi;
 int  gui_set_hidpi(int on);
-#define MENUBAR_H      (g_hidpi ? 30 : 20)      /* top menu bar height (px) */
+#define MENUBAR_H      (g_hidpi ? 26 : 20)      /* top menu bar height (px) */
 #define DOCK_W         48      /* dock width when it is on the left/right (px) */
 #define DOCK_H         48      /* dock height when it is at the bottom (px) */
 #define DOCK_ICON_SZ   36      /* dock icon square size */
-#define TITLEBAR_H     (g_hidpi ? 30 : 16)      /* window title bar height */
+#define TITLEBAR_H     (g_hidpi ? 24 : 16)      /* window title bar height */
 #define WIN_BTN_W      12      /* close/max/min button width */
 #define WIN_BTN_H      12      /* button height */
 #define RESIZE_HANDLE_SZ 8     /* resize grip size (px, bottom-right) */

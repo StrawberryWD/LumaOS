@@ -23,9 +23,9 @@
 
 #include <stdint.h>
 
-#define PMM_BASE    0x00A00000u          /* DAY97: [0x800000,0xA00000) is the 2 MB 24-dot font arena (kernel/lib/font24.h) */
+#define PMM_BASE    0x00B00000u          /* DAY99: [0x800000,0xB00000) is the 3 MB font arena (kernel/lib/font24.h) */
 #define PMM_END     0x01000000u
-#define PMM_FRAMES  ((PMM_END - PMM_BASE) / 4096u)     /* 1536 */
+#define PMM_FRAMES  ((PMM_END - PMM_BASE) / 4096u)     /* 1280 */
 
 /* 分配一个已清零的页框，返回它的物理地址；池空返回 0（0 永远不是合法页框）。 */
 uint32_t pmm_alloc(void);

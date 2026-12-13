@@ -20,7 +20,7 @@ static void draw(int w, int h)
 int main(int argc, char **argv)
 {
     int w = 380, h = 220; (void)argc; (void)argv;
-    if (win_open("中文显示 Chinese text", &w, &h) != 0) return 1;
+    if (win_open(argc > 1 ? (argv[1][0] == '-' && argv[1][1] == 'l' ? "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW" : argv[1]) : "中文显示 Chinese text", &w, &h) != 0) return 1;   /* DAY98c: optional title (clipping test) */
     draw(w, h);
     luma_wevent_t ev;
     while (win_event(&ev, 0) == 1) {

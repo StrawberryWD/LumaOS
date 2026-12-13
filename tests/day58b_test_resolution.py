@@ -44,8 +44,8 @@ for vga in ("std", "vmware"):
             r, size = reddish(png)
             check("[%s] %s: screen is %s" % (vga, m, m), "%dx%d" % size == m, size)
             check("[%s] %s: no reddish wallpaper" % (vga, m), r == 0, r)
-            g.line("version", 1.2)
-            check("[%s] %s: shell still answers" % (vga, m), "LumaOS 5.0" in g.gui_screen())
+            g.line("echo alive", 1.2)
+            check("[%s] %s: shell still answers" % (vga, m), "alive" in g.gui_screen())
         g.line("resolution 12x7", 1.0)
         check("[%s] unknown mode rejected" % vga, "unknown mode" in g.gui_screen())
         g.line("resolution 800x450", 2.0)
@@ -70,8 +70,8 @@ for vga in ("std", "vmware"):
             mv(375 if i % 2 == 0 else 310, 70); click()
             png = g.png("%s/%s_stress%d.png" % (out, vga, i))
             im = Image.open(png).convert("RGB"); px = im.load(); n = 0
-            for y in range(24, 450, 3):
-                for x in range(410, 800, 3):
+            for y in range(24, im.size[1], 3):
+                for x in range(410, im.size[0], 3):
                     r, gg, b = px[x, y]
                     if r > gg + 25 and r > b + 25: n += 1
             bad += n

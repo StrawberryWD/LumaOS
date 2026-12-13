@@ -137,6 +137,7 @@
 #include "../lib/string.h"
 #include "../lib/font24.h"   /* DAY97: scaled 24-dot text in the chrome */
 #include "../lib/i18n.h"
+#include "../drivers/drivers.h"   /* mouse_poll_drain */
 
 /* ---- external drivers ---- */
 #include "../core/clock.h"
@@ -589,11 +590,39 @@ static int gui_txt_zh(const char *s) { if (ui_is_zh() || g_hidpi) return 1; for 
 static int gui_text_w(const char *en)
 {
     const char *t = ui_tr(en);
+    if (font14_ready()) return font14_text_width(t);                  /* DAY99: crisp hinted 14 px font, always */
     return gui_txt_zh(t) ? font24_text_width_scaled(t, GUI_TXT_H) : (int)strlen(t) * 8;
 }
+/* DAY98c: text must never leave its frame. While g_clip_w > 0, gui_text() shortens a too-wide string to the longest prefix (cut on a
+ * character boundary, UTF-8 aware) that fits together with a trailing "..", measured with the real font metrics. */
+static int g_clip_w;
+static void gui_text_raw(int x, int y, const char *en, unsigned char col);
 static void gui_text(int x, int y, const char *en, unsigned char col)
 {
+    if (g_clip_w > 0) {
+        int maxw = g_clip_w;
+        const char *t = ui_tr(en);
+        if (gui_text_w(t) <= maxw) { gui_text_raw(x, y, t, col); return; }
+        char buf[112]; size_t n = strlen(t); if (n > 100) n = 100;
+        int best = -1; const char *p = t;
+        while (*p && (size_t)(p - t) < n) {
+            const char *q = p; font_utf8_next(&q);
+            size_t e = (size_t)(q - t); if (e > n) break;
+            memcpy(buf, t, e); buf[e] = '.'; buf[e + 1] = '.'; buf[e + 2] = 0;
+            if (gui_text_w(buf) > maxw) break;
+            best = (int)e; p = q;
+        }
+        if (best < 0) return;
+        memcpy(buf, t, (size_t)best); buf[best] = '.'; buf[best + 1] = '.'; buf[best + 2] = 0;
+        gui_text_raw(x, y, buf, col);
+        return;
+    }
+    gui_text_raw(x, y, en, col);
+}
+static void gui_text_raw(int x, int y, const char *en, unsigned char col)
+{
     const char *t = ui_tr(en);
+    if (font14_ready()) { vga_draw_text14(x, y - 4, t, col); return; }     /* y = 8x8-style top; the 16-row cell is centred on it */
     if (gui_txt_zh(t)) vga_draw_text_scaled(x, y - (GUI_TXT_H - 8) / 2 + 1, t, col, GUI_TXT_H);
     else               vga_draw_string(x, y, (char *)t, col);
 }
@@ -691,7 +720,7 @@ typedef struct { const char *label; int act; } mitem_t;      /* label "-" = sepa
 #define MENU_LOGO  1
 #define MENU_APP   2
 #define MENU_HELP  3          /* DAY77f: the Programs menu and the power menu are gone (dock + logo menu cover them) */
-#define MENU_ITEM_H (g_hidpi ? 28 : 15)
+#define MENU_ITEM_H (g_hidpi ? 24 : 18)
 #define MENU_SEP_H  (g_hidpi ? 9 : 7)
 
 static const mitem_t menu_logo[]  = { {"About LumaOS", A_ABOUT}, {"System Settings", A_SETTINGS},
@@ -958,7 +987,7 @@ void gui_draw_dock(void)
 }
 
 /* DAY85b: Dock 的悬停提示单独画，在所有窗口（内置 + 用户）之后——否则会被盖在窗口下面 */
-#define TIP_H (g_hidpi ? 32 : 16)
+#define TIP_H (g_hidpi ? 24 : 20)
 static void gui_draw_dock_tooltip(void)
 {
     if (g_dock_pos == DOCK_HIDDEN) return;
@@ -966,7 +995,7 @@ static void gui_draw_dock_tooltip(void)
     int hov = dock_hover_item(mouse_x, mouse_y);
     if (hov >= 0) {
         dock_item_t *d = &dock_items[hov];
-        int tw = gui_text_w(d->label) + (g_hidpi ? 20 : 12);
+        int tw = gui_text_w(d->label) + (g_hidpi ? 16 : 12);
         int tx, ty;
         if (g_dock_pos == DOCK_BOTTOM)      { tx = d->x + DOCK_ICON_SZ / 2 - tw / 2; ty = dy - TIP_H - 4; }
         else if (g_dock_pos == DOCK_RIGHT)  { tx = dx - tw - 4; ty = d->y + DOCK_ICON_SZ / 2 - TIP_H / 2; }
@@ -976,7 +1005,7 @@ static void gui_draw_dock_tooltip(void)
         gui_draw_shadow_r(tx, ty, tw, TIP_H, 5);
         gui_round_rect(tx, ty, tw, TIP_H, 5, COL_PANEL_BORDER);
         gui_round_rect(tx + 1, ty + 1, tw - 2, TIP_H - 2, 4, COL_POPUP_BG);
-        gui_text(tx + (g_hidpi ? 10 : 6), ty + (TIP_H - 8) / 2, d->label, COL_MENUTEXT);
+        gui_text(tx + (g_hidpi ? 8 : 6), ty + (TIP_H - 8) / 2, d->label, COL_MENUTEXT);
     }
 }
 
@@ -1007,7 +1036,8 @@ void gui_draw_desktop_icon(const desk_icon_t *icon)
     int tw = gui_text_w(icon->label);
     int tx = icon->x + (DESK_ICON_SZ - tw) / 2;
     int ty = icon->y + DESK_ICON_SZ + 5;
-    gui_draw_text_shadow(tx, ty, (char *)icon->label, COL_LABEL_TEXT, COL_LABEL_SHADOW);
+    if (tw > DESK_ICON_SZ + 24) { tw = DESK_ICON_SZ + 24; tx = icon->x + (DESK_ICON_SZ - tw) / 2; }     /* DAY98c: stay inside the icon cell */
+    g_clip_w = tw; gui_draw_text_shadow(tx, ty, (char *)icon->label, COL_LABEL_TEXT, COL_LABEL_SHADOW); g_clip_w = 0;
 
     if (icon->win_id >= 0 && icon->win_id == active_window &&
         (windows[icon->win_id].flags & WIN_VISIBLE) &&
@@ -1205,7 +1235,9 @@ static void gui_draw_chrome(int ax, int ay, int aw, int ah, const char *title,
     /* title text (always solid) */
     unsigned char txt_col = active ? (unsigned char)COL_TEXT_PRIMARY
                                    : (unsigned char)COL_TEXT_SECONDARY;
+    g_clip_w = aw - 8 - (3 * (WIN_BTN_W + 1) + 8);                /* DAY98c: stop before the traffic-light buttons */
     gui_text(ax + 8, ay + (TITLEBAR_H - 9) / 2, title, txt_col);
+    g_clip_w = 0;
 
     /* ---- traffic-light discs (top-right), 12x12 hit boxes unchanged ---- */
     int bx = ax + aw - 2;
@@ -1814,7 +1846,7 @@ static int   modal_drag = 0, modal_dox = 0, modal_doy = 0;
 static char  modal_title[48];
 static void (*g_modal_draw)(int, int, int, int) = (void (*)(int,int,int,int))0;
 
-#define MODAL_CHIP_H (g_hidpi ? 28 : 16)
+#define MODAL_CHIP_H (g_hidpi ? 24 : 16)
 /* the chip text: the title cut to `maxn` bytes on a UTF-8 boundary (DAY97/98) */
 static void chip_label(const char *t, int maxn, char *buf)
 {
@@ -2350,6 +2382,7 @@ void gui_refresh(void)
  * running, and the frame (desktop + windows + modal) is repainted. */
 void gui_modal_pump(void)
 {
+    mouse_poll_drain();
     gui_poll_mouse();
     if (uw_zn) { int wh = mouse_consume_wheel(); if (wh != 0) gui_uwin_wheel(wh); }   /* DAY78a */
     gui2_tick();
