@@ -180,3 +180,15 @@ Ring 3 程序不能直接 `out` IDE 端口，新增受限系统调用（号接�
 - 英文界面（`ui en`）保持原 8×9 终端，不改变既有测试的几何。
 - `zhtext` 命令输出固定的中文示例行（键盘暂无输入法，测试用）。测试 `day99_test_term.py`：整行与主机渲染逐像素一致（zh-CN / zh-TW 优先）、行距 16、长行在格边界换行、`ui en` 恢复经典终端。
 
+## 19. Day 100：终端滚动
+
+- `scroll_offset` 以**显示行**为单位（从底部往上数），渲染时按当前窗口宽度精确夹紧到 `vrows - visible_rows`，因此换行行多、窗口缩放时都不会出现“空白窗口”或跳行。`terminal_scroll` 的上限放宽为 `total_lines*8`，真正的上限交给渲染端。
+- PgUp/PgDn 一次翻 `vis_rows - 1` 行（`terminal_t.vis_rows` 由最近一次渲染写入，未渲染过时退回 5 行）；`terminal_newline` 在已回看（offset > 0）时把 offset +1，使新输出不会把正在看的内容顶走。
+- 测试 `day100_test_scroll.py`（`ui zh`，16 px 行高）：PgUp 后内容整行（16 px 倍数）下移一页−1、回看到顶被夹紧、PgDn 回底与原画面逐像素一致。
+
+## 20. Day 101：窗口按钮
+
+- `WIN_BTN_W/H` 变为 `(g_hidpi ? 16 : 12)`；圆盘半径 = 宽/2−1，命中盒同步变大（`chrome_button_at`、最大化/最小化命中判断都用同一宏）。
+- HiDPI 下的图案：关闭 = 6×6 叉（2 px 线），最大化 = 8×8 的 2 px 外框（还原时为两个叠放的方框），最小化 = 8×2 横条；经典模式像素不变。
+- 测试 `day101_test_buttons.py`：经典圆盘 11 px，HiDPI 15 px、间隔一致、叉为白色，点击绿盘能最大化，`ui hidpi off` 恢复。
+

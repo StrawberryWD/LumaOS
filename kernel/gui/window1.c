@@ -1245,8 +1245,13 @@ static void gui_draw_chrome(int ax, int ay, int aw, int ah, const char *title,
     int clx = bx, cly = ay + (TITLEBAR_H - WIN_BTN_H) / 2;
     unsigned char off = (unsigned char)COL_DGRAY;
 
-    gui_fill_disc(clx + 6, cly + 6, 5, active ? (unsigned char)COL_BTN_CLOSE : off);
-    if (active) {                                    /* x */
+    gui_fill_disc(clx + WIN_BTN_W / 2, cly + WIN_BTN_H / 2, WIN_BTN_W / 2 - 1, active ? (unsigned char)COL_BTN_CLOSE : off);
+    if (active && g_hidpi) {                         /* DAY101: 16 px buttons -> 6x6 cross, 2 px strokes */
+        for (int i = 0; i < 6; i++) {
+            vga_draw_rect(clx + 5 + i, cly + 5 + i, 2, 1, COL_WHITE);
+            vga_draw_rect(clx + 10 - i, cly + 5 + i, 2, 1, COL_WHITE);
+        }
+    } else if (active) {                             /* x */
         for (int i = 0; i < 4; i++) {
             vga_put_pixel(clx + 4 + i, cly + 4 + i, COL_WHITE);
             vga_put_pixel(clx + 7 - i, cly + 4 + i, COL_WHITE);
@@ -1255,8 +1260,17 @@ static void gui_draw_chrome(int ax, int ay, int aw, int ah, const char *title,
 
     bx -= WIN_BTN_W + 1;
     int mxbx = bx;
-    gui_fill_disc(mxbx + 6, cly + 6, 5, active ? (unsigned char)COL_BTN_MAX : off);
-    if (active) {
+    gui_fill_disc(mxbx + WIN_BTN_W / 2, cly + WIN_BTN_H / 2, WIN_BTN_W / 2 - 1, active ? (unsigned char)COL_BTN_MAX : off);
+    if (active && g_hidpi) {                         /* DAY101: 2 px outline square / two overlapped squares */
+        if (maximized) {
+            vga_draw_rect(mxbx + 6, cly + 4, 6, 2, COL_WHITE); vga_draw_rect(mxbx + 10, cly + 4, 2, 6, COL_WHITE);
+            vga_draw_rect(mxbx + 4, cly + 6, 6, 2, COL_WHITE); vga_draw_rect(mxbx + 4, cly + 11, 6, 1, COL_WHITE);
+            vga_draw_rect(mxbx + 4, cly + 6, 2, 6, COL_WHITE); vga_draw_rect(mxbx + 8, cly + 6, 2, 6, COL_WHITE);
+        } else {
+            vga_draw_rect(mxbx + 4, cly + 4, 8, 2, COL_WHITE); vga_draw_rect(mxbx + 4, cly + 10, 8, 2, COL_WHITE);
+            vga_draw_rect(mxbx + 4, cly + 4, 2, 8, COL_WHITE); vga_draw_rect(mxbx + 10, cly + 4, 2, 8, COL_WHITE);
+        }
+    } else if (active) {
         if (maximized) {                             /* restore: two overlapped squares */
             vga_draw_hline(mxbx + 5, cly + 3, 4, COL_WHITE);
             vga_draw_vline(mxbx + 8, cly + 3, 4, COL_WHITE);
@@ -1274,8 +1288,10 @@ static void gui_draw_chrome(int ax, int ay, int aw, int ah, const char *title,
 
     bx -= WIN_BTN_W + 1;
     int mnbx = bx;
-    gui_fill_disc(mnbx + 6, cly + 6, 5, active ? (unsigned char)COL_BTN_MIN : off);
-    if (active)
+    gui_fill_disc(mnbx + WIN_BTN_W / 2, cly + WIN_BTN_H / 2, WIN_BTN_W / 2 - 1, active ? (unsigned char)COL_BTN_MIN : off);
+    if (active && g_hidpi)
+        vga_draw_rect(mnbx + 4, cly + 10, 8, 2, COL_WHITE);
+    else if (active)
         vga_draw_hline(mnbx + 3, cly + 8, 6, COL_WHITE);
 
     /* resize grip: three dots in the bottom-right corner (real windows only) */
@@ -1363,6 +1379,7 @@ void terminal_newline(terminal_t *t)
 {
     t->cur_col = 0;
     t->total_lines++;
+    if (t->scroll_offset > 0) t->scroll_offset++;     /* DAY100: keep the scrolled-back view anchored while output arrives */
 
     if (t->total_lines >= TERM_BUF_ROWS) {
         for (int i = 0; i < TERM_BUF_ROWS - 1; i++) {
@@ -1440,7 +1457,7 @@ void terminal_clear(terminal_t *t)
 void terminal_scroll(terminal_t *t, int delta_lines)
 {
     t->scroll_offset += delta_lines;
-    int mx = t->total_lines - 1;
+    int mx = t->total_lines * 8;                       /* DAY100: rows, not lines (wrapped lines take several); the renderer clamps exactly */
     if (mx < 0) mx = 0;
     if (t->scroll_offset > mx) t->scroll_offset = mx;
     if (t->scroll_offset < 0) t->scroll_offset = 0;
@@ -1562,6 +1579,7 @@ void terminal_render(terminal_t *t, int wx, int wy, int ww, int wh)
     int visible_rows = ch / rh;
     int visible_cols = cw / 8;
     if (visible_rows < 1 || visible_cols < 2) return;
+    t->vis_rows = visible_rows;
 
     /* ---- live line (prompt + input) layout ---- */
     char prompt[40];
@@ -1730,11 +1748,11 @@ void terminal_handle_key(terminal_t *t, unsigned char key)
         goto done;
     }
     if (key == KEY_PGUP) {
-        terminal_scroll(t, 5);
+        terminal_scroll(t, t->vis_rows > 2 ? t->vis_rows - 1 : 5);
         goto done;
     }
     if (key == KEY_PGDN) {
-        terminal_scroll(t, -5);
+        terminal_scroll(t, -(t->vis_rows > 2 ? t->vis_rows - 1 : 5));
         goto done;
     }
     if (key == KEY_HOME){ t->input_cursor=0; goto done; }

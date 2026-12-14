@@ -52,8 +52,8 @@ int  gui_set_hidpi(int on);
 #define DOCK_H         48      /* dock height when it is at the bottom (px) */
 #define DOCK_ICON_SZ   36      /* dock icon square size */
 #define TITLEBAR_H     (g_hidpi ? 24 : 16)      /* window title bar height */
-#define WIN_BTN_W      12      /* close/max/min button width */
-#define WIN_BTN_H      12      /* button height */
+#define WIN_BTN_W      (g_hidpi ? 16 : 12)   /* close/max/min button width (DAY101: 16 with `ui hidpi on`) */
+#define WIN_BTN_H      (g_hidpi ? 16 : 12)   /* button height */
 #define RESIZE_HANDLE_SZ 8     /* resize grip size (px, bottom-right) */
 #define MIN_WIN_W      120     /* minimum window width  */
 #define MIN_WIN_H      80      /* minimum window height */
@@ -200,6 +200,7 @@ typedef struct {
     int         history_pos;
     int         cursor_blink;
     int         redraw_needed;
+    int         vis_rows;        /* DAY100: screen rows shown by the last render (PgUp/PgDn page size) */
 } terminal_t;
 
 typedef struct {
