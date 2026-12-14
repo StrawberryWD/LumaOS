@@ -171,3 +171,12 @@ Ring 3 程序不能直接 `out` IDE 端口，新增受限系统调用（号接�
 - 测试 `day98c_test_ui14.py`：菜单栏/Help 下拉在英文、简体、正體、HiDPI 下与主机渲染逐像素一致；关闭 HiDPI 后菜单栏恢复；`font -b` 冷/热。Day 97 的缩放字体测试已移到 `tests/retired/`。
 - **文字不得超出边框**：`gui_text()` 带裁剪——设置 `g_clip_w` 后，过长文字截成「能放下的最长 UTF-8 前缀 + `..`」（不会切半个汉字）。已用于窗口标题（让出三个按钮的宽度）与桌面图标标签。测试 `day98c_test_clip.py`（`zhdemo -long` 开超长标题窗口，英文/简体/正體均检查标题墨迹离按钮 ≥ 4 px）。
 - **鼠标卡顿修复**：GUI 主循环只在 `present()` 里短暂开中断，PS/2 辅助口（IRQ12）会饿死，表现为 vmware 显示模式下点击丢失。新增 `mouse_poll_drain()`（关中断、最多 16 次轮询 0x64 的 AUX 位并调用 `mouse_irq_handler`），在 `gui_modal_pump()` 开头调用。day85 vmware 变体与 day91b 恢复通过。
+
+## 18. Day 99：终端中文显示
+
+- 终端行仍按 UTF-8 **字节**存储（每字节一个颜色，取首字节颜色）；`terminal_putchar` 不再把一个多字节字符拆到两条存储行（行尾不足 4 字节时先换行）。
+- `ui zh` 且 14 px 字库已载入时，`terminal_render` 走 CJK 路径：单元格 8×16，ASCII 占 1 格（`kernel/lib/asc8x16.h`，由 `tools/mkmono16.py` 用 DejaVu Sans Mono 13 px 生成，内嵌在内核里，无需安装文件），其他字符占 2 格（`font14_cell_char`：14 px 汉字字形，简/繁优先与后备规则同 GUI，缺字画空心框）。
+- 换行以“格”为单位：`z_rows/z_pos/z_draw` 三个辅助函数；一个字符放不下就整体移到下一行；输入行（提示符 + 键入内容）与光标（2×16 竖条）同样按格定位。滚动条/滚动偏移沿用行为单位，行高 16。
+- 英文界面（`ui en`）保持原 8×9 终端，不改变既有测试的几何。
+- `zhtext` 命令输出固定的中文示例行（键盘暂无输入法，测试用）。测试 `day99_test_term.py`：整行与主机渲染逐像素一致（zh-CN / zh-TW 优先）、行距 16、长行在格边界换行、`ui en` 恢复经典终端。
+

@@ -45,6 +45,7 @@ int font24_draw_text_scaled_with(font24_px_fn px, int x, int y, const char *utf8
 int font24_text_width_scaled(const char *utf8, int H);
 /* DAY99: crisp 14 px UI font (hinted FreeType bitmaps in 16x16 cells, tools/mkfont14.py); same fallback rule (active charset, then the other, then a box) */
 int font14_ready(void);
+int vga_draw_cell_char(int x, int y, uint32_t cp, unsigned char color);   /* DAY99: terminal cell (8x16); returns cells used (1 ASCII / 2 CJK) */
 int font14_draw_text_with(font24_px_fn px, int x, int y, const char *utf8, unsigned char color);   /* y = top of the 16-row cell; returns the advance */
 int font14_text_width(const char *utf8);
 int vga_draw_text14(int x, int y, const char *utf8, unsigned char color);

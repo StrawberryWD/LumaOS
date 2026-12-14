@@ -1405,7 +1405,8 @@ void terminal_putchar(terminal_t *t, char c, unsigned char color)
         return;
     }
     int row = t->total_lines - 1;
-    if (t->cur_col >= TERM_BUF_COLS - 1) {
+    /* DAY99: do not split a multi-byte UTF-8 character across two stored lines (lead byte needs up to 4 bytes) */
+    if (t->cur_col >= TERM_BUF_COLS - 1 || ((unsigned char)c >= 0xC0 && t->cur_col >= TERM_BUF_COLS - 4)) {
         terminal_newline(t); row = t->total_lines - 1;
     }
     t->lines[row].text[t->cur_col]  = c;
@@ -1504,6 +1505,48 @@ static void gui_build_prompt(char *prompt)
  *
  * The old separator line / reserved 14 px strip are gone: the text area
  * now uses the whole client rectangle. */
+/* ---- DAY99: CJK terminal layout (ui zh): 8x16 cells, an ASCII char = 1 cell, anything else = 2. Text is stored as UTF-8 bytes (one colour per
+ * byte; the first byte's colour is used). A character never straddles two rows: when it does not fit it moves to the next row. ---- */
+static int z_dec(const char *s, int len, int i, uint32_t *cp)
+{
+    unsigned char c = (unsigned char)s[i]; int n = 0; uint32_t v = c;
+    if (c < 0x80) { *cp = c; return 1; }
+    if      ((c & 0xE0) == 0xC0) { v = c & 0x1F; n = 1; }
+    else if ((c & 0xF0) == 0xE0) { v = c & 0x0F; n = 2; }
+    else if ((c & 0xF8) == 0xF0) { v = c & 0x07; n = 3; }
+    else { *cp = 0xFFFD; return 1; }
+    for (int k = 1; k <= n; k++) {
+        if (i + k >= len || ((unsigned char)s[i + k] & 0xC0) != 0x80) { *cp = 0xFFFD; return k; }
+        v = (v << 6) | ((unsigned char)s[i + k] & 0x3F);
+    }
+    *cp = v; return n + 1;
+}
+static int z_cells(uint32_t cp) { return cp < 0x80 ? (cp >= 32 ? 1 : 0) : 2; }
+/* screen row / column where the character starting at byte `upto` is placed (upto >= len: the cursor position after the text) */
+static void z_pos(const char *s, int len, int vc, int upto, int *prow, int *pcol)
+{
+    int row = 0, col = 0;
+    for (int i = 0; i < len && i < upto; ) {
+        uint32_t cp; int n = z_dec(s, len, i, &cp); int w = z_cells(cp);
+        if (col + w > vc) { row++; col = 0; }
+        col += w; i += n;
+    }
+    if (upto >= len && col + 1 > vc) { row++; col = 0; }
+    *prow = row; *pcol = col;
+}
+static int z_rows(const char *s, int len, int vc) { int r, c; z_pos(s, len, vc, len, &r, &c); return r + 1; }
+/* draw rows [row_lo, row_hi) of the text; row_lo lands on screen row `sr0` */
+static void z_draw(const char *s, const unsigned char *colr, int len, int vc, int row_lo, int row_hi, int cx, int dy0)
+{
+    int row = 0, col = 0;
+    for (int i = 0; i < len; ) {
+        uint32_t cp; int n = z_dec(s, len, i, &cp); int w = z_cells(cp);
+        if (col + w > vc) { row++; col = 0; }
+        if (w && row >= row_lo && row < row_hi) vga_draw_cell_char(cx + col * 8, dy0 + (row - row_lo) * 16, cp, colr[i]);
+        col += w; i += n;
+    }
+}
+
 void terminal_render(terminal_t *t, int wx, int wy, int ww, int wh)
 {
     int cx = wx + 2;
@@ -1514,7 +1557,9 @@ void terminal_render(terminal_t *t, int wx, int wy, int ww, int wh)
 
     gui_fill_body(g_render_win, cx, cy, cw, ch, COL_TERM_BG);   /* PRE-3: opacity-aware */
 
-    int visible_rows = ch / 9;
+    int z  = ui_is_zh() && font14_ready();           /* DAY99: CJK terminal (8x16 cells) */
+    int rh = z ? 16 : 9;
+    int visible_rows = ch / rh;
     int visible_cols = cw / 8;
     if (visible_rows < 1 || visible_cols < 2) return;
 
@@ -1528,6 +1573,15 @@ void terminal_render(terminal_t *t, int wx, int wy, int ww, int wh)
     int cur_idx  = pl + t->input_cursor;
     int cur_row  = cur_idx / visible_cols;           /* cursor wraps with the text */
     int cur_col  = cur_idx % visible_cols;
+    char live_s[40 + TERM_INPUT_MAX + 2]; unsigned char live_c[40 + TERM_INPUT_MAX + 2];
+    if (z) {
+        for (int k = 0; k < live_len; k++) {
+            live_s[k] = k < pl ? prompt[k] : t->input[k - pl];
+            live_c[k] = k < pl ? TERM_COL_PROMPT : COL_TEXT_PRIMARY;
+        }
+        live_rows = z_rows(live_s, live_len, visible_cols);
+        z_pos(live_s, live_len, visible_cols, cur_idx, &cur_row, &cur_col);
+    }
     if (cur_row >= live_rows) live_rows = cur_row + 1;
 
     int base = t->total_lines - 1;                   /* history lines above the live line */
@@ -1541,7 +1595,8 @@ void terminal_render(terminal_t *t, int wx, int wy, int ww, int wh)
     int hist_rows = 0;
     for (int v = 0; v < base; v++) {
         int len = t->lines[v].len;
-        hist_rows += (len <= visible_cols) ? 1 : (len + visible_cols - 1) / visible_cols;
+        hist_rows += z ? z_rows(t->lines[v].text, len, visible_cols)
+                       : (len <= visible_cols) ? 1 : (len + visible_cols - 1) / visible_cols;
     }
     int vrows = hist_rows + live_rows;
 
@@ -1559,8 +1614,14 @@ void terminal_render(terminal_t *t, int wx, int wy, int ww, int wh)
     /* ---- history (wrapped) ---- */
     for (int v = 0; v < base && screen_row < visible_rows; v++) {
         int len = t->lines[v].len;
-        int n = (len <= visible_cols) ? 1 : (len + visible_cols - 1) / visible_cols;
+        int n = z ? z_rows(t->lines[v].text, len, visible_cols) : (len <= visible_cols) ? 1 : (len + visible_cols - 1) / visible_cols;
         if (r + n <= start) { r += n; continue; }    /* wholly above the window */
+        if (z) {
+            int lo = start > r ? start - r : 0, hi = n;
+            if (hi - lo > visible_rows - screen_row) hi = lo + visible_rows - screen_row;
+            z_draw(t->lines[v].text, t->lines[v].color, len, visible_cols, lo, hi, cx, cy + screen_row * rh);
+            screen_row += hi - lo; r += n; continue;
+        }
         for (int k = 0; k < n && screen_row < visible_rows; k++) {
             if (r + k < start) continue;
             int from = k * visible_cols;
@@ -1578,7 +1639,15 @@ void terminal_render(terminal_t *t, int wx, int wy, int ww, int wh)
     }
 
     /* ---- live line (wrapped) ---- */
-    for (int lr = 0; lr < live_rows && screen_row < visible_rows; lr++) {
+    if (z) {
+        int lo = start > hist_rows ? start - hist_rows : 0, hi = live_rows;
+        if (hi - lo > visible_rows - screen_row) hi = lo + visible_rows - screen_row;
+        z_draw(live_s, live_c, live_len, visible_cols, lo, hi, cx, cy + screen_row * rh);
+        if (cur_row >= lo && cur_row < hi && gui_blink_on() && t->scroll_offset == 0)
+            vga_draw_rect(cx + cur_col * 8, cy + (screen_row + cur_row - lo) * rh, 2, 16, COL_TERM_CUR);
+        screen_row += hi - lo;
+    }
+    for (int lr = 0; !z && lr < live_rows && screen_row < visible_rows; lr++) {
         if (hist_rows + lr < start) continue;
         int dy   = cy + screen_row * 9;
         int from = lr * visible_cols;

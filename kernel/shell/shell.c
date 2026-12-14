@@ -121,6 +121,7 @@ void shell_init(void) {
     shell_register("cdinfo",   "Boot medium, boot info and CD-ROM drives", cmd_cdinfo);   /* DAY62 */
     shell_register("font",     "Show where the font came from",            cmd_font);     /* DAY63 */
     shell_register("lang",     "Chinese font: lang | lang zh-CN | lang zh-TW", cmd_lang);   /* DAY96 */
+    shell_register("zhtext",   "Print Chinese sample text (terminal font test)", cmd_zhtext);   /* DAY99 */
     shell_register("ui",       "GUI text: ui en|zh, ui hidpi on|off", cmd_ui);   /* DAY97 */
     shell_register("glyph",    "Dump a 24-dot glyph: glyph A | glyph U+4E2D", cmd_glyph);    /* DAY94 */
     shell_register("fstress",  "File system stress test (create/write/read/verify)", cmd_fstress);  /* DAY64 */

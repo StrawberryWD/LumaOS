@@ -274,6 +274,32 @@ int font14_draw_text_with(px_fn px, int x, int y, const char *utf8, unsigned cha
     return x - x0;
 }
 
+/* DAY99: one terminal cell character. ASCII = 8x16 monospace (asc8x16.h), anything else = the 14 px CJK glyph (16 px wide = 2 cells), hollow box
+ * when neither charset has it. Returns the number of 8 px cells used (1 or 2). */
+#include "asc8x16.h"
+int font14_cell_char(px_fn px, int x, int y, uint32_t cp, unsigned char color)
+{
+    if (cp >= 32 && cp <= 126) {
+        for (int row = 0; row < 16; row++) {
+            unsigned v = asc8x16[cp - 32][row];
+            if (v) for (int col = 0; col < 8; col++) if (v & (0x80u >> col)) px(x + col, y + row, color);
+        }
+        return 1;
+    }
+    g14_t g;
+    if (get14(cp, &g) != 0) {
+        for (int i = 1; i < 14; i++) { px(x + i, y + 2, color); px(x + i, y + 13, color); }
+        for (int j = 2; j <= 13; j++) { px(x + 1, y + j, color); px(x + 14, y + j, color); }
+        return 2;
+    }
+    for (int row = 0; row < 16; row++) {
+        unsigned v = ((unsigned)g.bits[row * 2] << 8) | g.bits[row * 2 + 1];
+        if (v) for (int col = 0; col < 16; col++) if (v & (0x8000u >> col)) px(x + col, y + row, color);
+    }
+    return 2;
+}
+int vga_draw_cell_char(int x, int y, uint32_t cp, unsigned char color) { extern void vga_put_pixel(int, int, unsigned char); return font14_cell_char(vga_put_pixel, x, y, cp, color); }
+
 int font14_text_width(const char *utf8)
 {
     int w = 0;

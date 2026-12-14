@@ -185,6 +185,15 @@ void cmd_lang(terminal_t *t, int argc, char **argv)
 
 /* DAY97: `ui` shows / sets the language of the built-in GUI text (title bars, menus, dock tooltips): `ui en` | `ui zh`.
  * Chinese uses the charset chosen by `lang` (zh-CN Simplified, zh-TW Traditional). */
+/* DAY99: fixed sample lines so the CJK terminal can be tested without typing Chinese (the keyboard has no IME yet) */
+void cmd_zhtext(terminal_t *t, int argc, char **argv)
+{
+    (void)argc; (void)argv;
+    terminal_puts(t, "\n中文终端 Chinese terminal ABC abc 123\n", TERM_COL_DEFAULT);
+    terminal_puts(t, "繁體終端 體 (zh-TW) 终端 (zh-CN)\n", TERM_COL_INFO);
+    terminal_puts(t, "一二三四五六七八九十一二三四五六七八九十一二三四五六七八九十一二三四五六七八九十一二三四五六七八九十 wrap test\n", TERM_COL_SUCCESS);
+}
+
 void cmd_ui(terminal_t *t, int argc, char **argv)
 {
     terminal_newline(t);
