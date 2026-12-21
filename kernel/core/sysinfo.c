@@ -44,9 +44,9 @@ static void gen_version(out_t *o)
     put(o, L("Arch      i386 32-bit protected mode\n", "架构\ti386 32 位保护模式\n", "架構\ti386 32 位元保護模式\n"));
     put(o, L("Display   %s\n", "显示\t%s\n", "顯示\t%s\n"), vga_gfx_backend_name());
     put(o, L("Boot      %s\n", "启动\t%s\n", "啟動\t%s\n"), boot_media_name());
-    put(o, L("Memory    kernel 0x00010000, GUI buffer 0x00300000,\n", "内存\t内核 0x00010000，GUI 缓冲 0x00300000，\n", "記憶體\t核心 0x00010000，GUI 緩衝 0x00300000，\n"));
-    put(o, L("          font arena 0x00800000-0x00B00000,\n", "\t字库区 0x00800000-0x00B00000，\n", "\t字庫區 0x00800000-0x00B00000，\n"));
-    put(o, L("          user frames 0x00B00000-0x01000000 (%u frames)\n", "\t用户页框 0x00B00000-0x01000000（%u 个）\n", "\t使用者頁框 0x00B00000-0x01000000（%u 個）\n"), (unsigned)pmm_total());
+    put(o, L("Memory    kernel 0x00010000, GUI buffer 0x00300000,\n", "内存\t内核 0x00010000\n\tGUI 缓冲 0x00300000\n", "記憶體\t核心 0x00010000\n\tGUI 緩衝 0x00300000\n"));
+    put(o, L("          font arena 0x00800000-0x00B00000,\n", "\t字库区 0x00800000-0x00B00000\n", "\t字庫區 0x00800000-0x00B00000\n"));
+    put(o, L("          user frames 0x00B00000-0x01000000 (%u frames)\n", "\t用户页框 0x00B00000 起\n\t共 %u 个\n", "\t使用者頁框 0x00B00000 起\n\t共 %u 個\n"), (unsigned)pmm_total());
     put(o, L("Frames    %u free\n", "页框\t空闲 %u 个\n", "頁框\t空閒 %u 個\n"), (unsigned)pmm_free_count());
     put(o, L("Uptime    %u s\n", "运行时间\t%u 秒\n", "運行時間\t%u 秒\n"), (unsigned)(clock_ms() / 1000));
     put(o, L("Compiler  GCC -m32 -O2 -ffreestanding\n", "编译器\tGCC -m32 -O2 -ffreestanding\n", "編譯器\tGCC -m32 -O2 -ffreestanding\n"));

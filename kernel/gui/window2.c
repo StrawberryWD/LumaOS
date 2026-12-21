@@ -235,7 +235,7 @@ static void draw_toggle(int x, int y, int on)
 /* DAY102: text centred in a segment of width w, through the translated 14 px UI font */
 static void seg_label(int x, int y, int w, const char *en, unsigned char col)
 {
-    gui_ui_text(x + (w - gui_ui_text_w(en)) / 2, y + 4, en, col);
+    gui_ui_text(x + (w - gui_ui_text_w(en)) / 2, GUI_TEXT_Y(y, 16), en, col);
 }
 
 static void draw_segmented2(int x, int y, int left_on, const char *a, const char *b)
@@ -319,7 +319,7 @@ void gui_window2_settings_draw(void)
         /* Row separator */
         if (slot > 0) vga_draw_hline(cx, ry, cw, COL_PANEL_BORDER);
 
-        int label_y = ry + ROW_H/2 - 4;
+        int label_y = GUI_TEXT_Y(ry, ROW_H);
 
         switch (row) {
         case ROW_THEME:
@@ -363,13 +363,13 @@ void gui_window2_settings_draw(void)
             int px = cx + cw - 6 - 96, py = ry + (ROW_H-16)/2;
             gui_round_rect(px, py, 96, 16, 8, COL_PANEL_BORDER);
             gui_round_rect(px + 1, py + 1, 94, 14, 7, COL_WIN_BODY);
-            gui_ui_text(px + 6, py + 4, "<", COL_BTN_TOGGLE_ON);
-            gui_ui_text(px + 96 - 14, py + 4, ">", COL_BTN_TOGGLE_ON);
+            gui_ui_text(px + 6, GUI_TEXT_Y(py, 16), "<", COL_BTN_TOGGLE_ON);
+            gui_ui_text(px + 96 - 14, GUI_TEXT_Y(py, 16), ">", COL_BTN_TOGGLE_ON);
             int nl = itoa10(SCREEN_W, numbuf);
             numbuf[nl] = 'x';
             itoa10(SCREEN_H, numbuf + nl + 1);
             int tw = gui_ui_text_w(numbuf);
-            gui_ui_text(px + (96 - tw) / 2, py + 4, numbuf, COL_TEXT_PRIMARY);
+            gui_ui_text(px + (96 - tw) / 2, GUI_TEXT_Y(py, 16), numbuf, COL_TEXT_PRIMARY);
             break;
         }
 

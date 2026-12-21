@@ -853,7 +853,7 @@ static void popup_draw(int m)
             gui_round_rect(px + 4, ry, pw - 8, MENU_ITEM_H, 6, COL_MENU_HILITE);   /* pill */
             tc = COL_MENU_HILITE_TEXT;
         }
-        gui_text(px + 12, ry + (MENU_ITEM_H - 8) / 2 + 1, it[i].label, tc);
+        gui_text(px + 12, GUI_TEXT_Y(ry, MENU_ITEM_H), it[i].label, tc);
         ry += MENU_ITEM_H;
     }
 }
@@ -883,18 +883,18 @@ void gui_draw_menubar(void)
     gui_draw_tile(8, 4 + mdy, 12, COL_ICON_INFO);
     vga_draw_rect(12, 7 + mdy, 2, 6, COL_ICON_GLYPH);
     vga_draw_rect(12, 11 + mdy, 5, 2, COL_ICON_GLYPH);
-    gui_draw_text_bold(26, (MENUBAR_H - 8) / 2, "LumaOS", t_logo);
+    gui_draw_text_bold(26, GUI_TEXT_Y(0, MENUBAR_H), "LumaOS", t_logo);
 
     int x, w;
     menubar_title_rect(MENU_APP, &x, &w);
-    gui_draw_text_bold(x + 7, (MENUBAR_H - 8) / 2, app_name, t_app);
+    gui_draw_text_bold(x + 7, GUI_TEXT_Y(0, MENUBAR_H), app_name, t_app);
     menubar_title_rect(MENU_HELP, &x, &w);
-    gui_text(x + 7, (MENUBAR_H - 8) / 2, "Help", t_help);
+    gui_text(x + 7, GUI_TEXT_Y(0, MENUBAR_H), "Help", t_help);
 
     /* right side: only the display mode (DAY77f: the "+ New Terminal" button and the power icon were duplicates
      * of the App menu / logo menu entries and were removed) */
     char *mode = vga_gfx_is_svga() ? "SVGA 32bpp" : "BGA 8bpp";
-    gui_text(SCREEN_W - 10 - gui_text_w(mode), (MENUBAR_H - 8) / 2, mode, COL_TEXT_SECONDARY);
+    gui_text(SCREEN_W - 10 - gui_text_w(mode), GUI_TEXT_Y(0, MENUBAR_H), mode, COL_TEXT_SECONDARY);
 
     if (popup_menu) popup_draw(popup_menu);
 }
@@ -1009,7 +1009,7 @@ static void gui_draw_dock_tooltip(void)
         gui_draw_shadow_r(tx, ty, tw, TIP_H, 5);
         gui_round_rect(tx, ty, tw, TIP_H, 5, COL_PANEL_BORDER);
         gui_round_rect(tx + 1, ty + 1, tw - 2, TIP_H - 2, 4, COL_POPUP_BG);
-        gui_text(tx + (g_hidpi ? 8 : 6), ty + (TIP_H - 8) / 2, d->label, COL_MENUTEXT);
+        gui_text(tx + (g_hidpi ? 8 : 6), GUI_TEXT_Y(ty, TIP_H), d->label, COL_MENUTEXT);
     }
 }
 
@@ -1240,7 +1240,7 @@ static void gui_draw_chrome(int ax, int ay, int aw, int ah, const char *title,
     unsigned char txt_col = active ? (unsigned char)COL_TEXT_PRIMARY
                                    : (unsigned char)COL_TEXT_SECONDARY;
     g_clip_w = aw - 8 - (3 * (WIN_BTN_W + 1) + 8);                /* DAY98c: stop before the traffic-light buttons */
-    gui_text(ax + 8, ay + (TITLEBAR_H - 9) / 2, title, txt_col);
+    gui_text(ax + 8, GUI_TEXT_Y(ay, TITLEBAR_H), title, txt_col);
     g_clip_w = 0;
 
     /* ---- traffic-light discs (top-right), 12x12 hit boxes unchanged ---- */
@@ -2060,7 +2060,7 @@ static void modal_draw(void)
         while (modal_title[n] && n < 30) { buf[n] = modal_title[n]; n++; }
         if (modal_title[n]) while (n > 0 && ((unsigned char)modal_title[n] & 0xC0) == 0x80) n--;
         buf[n] = 0;
-        gui_text(cx + 18, cy + (ch - 8) / 2, buf, hot ? COL_MENU_HILITE_TEXT : COL_MENUTEXT);
+        gui_text(cx + 18, GUI_TEXT_Y(cy, ch), buf, hot ? COL_MENU_HILITE_TEXT : COL_MENUTEXT);
         return;
     }
     gui_draw_chrome(modal_x, modal_y, modal_w, modal_h, modal_title, 1, modal_max, 0);
@@ -2358,7 +2358,7 @@ static void uw_draw_chips(void)                    /* 最小化的窗口：桌�
         while (u->title[n] && n < 14) { buf[n] = u->title[n]; n++; }
         if (u->title[n]) while (n > 0 && ((unsigned char)u->title[n] & 0xC0) == 0x80) n--;
         buf[n] = 0;
-        gui_text(cx + 18, cy + (ch - 8) / 2, buf, hot ? COL_MENU_HILITE_TEXT : COL_MENUTEXT);
+        gui_text(cx + 18, GUI_TEXT_Y(cy, ch), buf, hot ? COL_MENU_HILITE_TEXT : COL_MENUTEXT);
     }
 }
 

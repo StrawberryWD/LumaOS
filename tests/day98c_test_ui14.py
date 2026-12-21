@@ -67,7 +67,7 @@ try:
             check("[%s %s] menu bar '%s' pixel-identical" % (tag, label, help_), ok, (got, want))
             click(g, hx + 5, mb // 2, wait=1); im2 = shot("d99_%s_%s_menu" % (tag, label))
             for k, it in enumerate(items):
-                ok, got, want = region_matches(im2, hx + 12, mb + 2 + k * item_h + (item_h - 8) // 2 + 1 - 4, it, tw)
+                ok, got, want = region_matches(im2, hx + 12, mb + 2 + k * item_h + (item_h - 8) // 2 - 4, it, tw)   # DAY103: GUI_TEXT_Y
                 check("[%s %s] Help popup item '%s' pixel-identical" % (tag, label, it), ok, (got, want))
             click(g, 700, 500, wait=1)
     LANGS = [(0, "en", "", "", ()), (0, "zh-CN", "终端", "帮助", ("帮助", "版本")), (1, "zh-TW", "終端", "說明", ("說明", "版本"))]
