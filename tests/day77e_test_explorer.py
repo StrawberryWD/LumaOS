@@ -145,7 +145,7 @@ for vga in ("std", "vmware"):
             click(g, mx2 + mw2 - 11, my2 + 8); time.sleep(1.2)
             if rd(g, "modal_w") == 0: break
         g.line("clear", 0.5); g.line("pginfo", 1.5)
-        check(t + "terminal is usable again and frames returned", has(g.gui_screen(), "2048of2048framesfree"), g.gui_screen()[-300:])
+        check(t + "terminal is usable again and frames returned", __import__("re").search(r"(\d+)of\1framesfree", squash(g.gui_screen())), g.gui_screen()[-300:])
     finally:
         g.close()
 print("\nFAILED: %s" % fails if fails else "\nALL PASS")

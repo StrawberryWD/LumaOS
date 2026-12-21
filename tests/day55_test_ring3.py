@@ -187,7 +187,9 @@ try:
     scr = run(m, "echo alive-55", 1.2)
     check("A10 keyboard + shell still work after IRQs from Ring 3", "alive-55" in scr, scr)
     scr = run(m, "pginfo", 1.5)
-    check("A11 frame pool intact (2048 of 2048), 0 page faults", "2048 of 2048" in scr and "page faults handled: 0" in scr, scr)
+    import re as _re   # DAY102: the pool size changed since Day 55 (now 1280 frames): "N of N frames free" = intact, whatever N is
+    _m = _re.search(r"frame pool: (\d+) of (\d+) frames free", scr)
+    check("A11 frame pool intact (all frames free), 0 page faults", bool(_m) and _m.group(1) == _m.group(2) and "page faults handled: 0" in scr, scr)
 finally:
     m.close()
 

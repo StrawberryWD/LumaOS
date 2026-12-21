@@ -11,7 +11,7 @@ Day 56 acceptance: "用户程序可以重复稳定运行。"
   B Ctrl+C kills a program stuck in an endless loop (`interrupted by Ctrl+C`, exit code 130), the shell works afterwards.
   C interrupt return is exact: a Ring 3 program with DF=1, null es/fs/gs and known values in 5 registers spins through
     thousands of timer IRQs while keys are typed (keyboard IRQs); every register, es and DF are verified each iteration.
-  D stability: 60 alternating good/bad runs; the frame pool is back to 2048; kernel faults still panic
+  D stability: 60 alternating good/bad runs; the frame pool is back to full; kernel faults still panic
     (pginfo's test hook is not needed: a Ring 0 fault is covered by Day 53's tests).
   E regression: Day 55 attacks now killed instead of panic; run/args/FAT/syscall self-test/pginfo -a.
 """
@@ -180,6 +180,10 @@ def flat(scr):
     return " ".join(scr.split())
 
 
+def pool_full(scr):                            # DAY102: pool size changed since Day 56 -> "all frames free" whatever the size
+    p = pool(scr); return bool(p) and p[0] == p[1]
+
+
 def pool(scr):
     mo = re.search(r"frame pool: (\d+) of (\d+) frames free", scr)
     return (int(mo.group(1)), int(mo.group(2))) if mo else None
@@ -219,8 +223,8 @@ try:
     scr = run(m, "elfrun -v atk.sw n", 3.0)
     check("A4 NULL read: exit code 142 (128 + 14)", "exit code 142" in flat(scr), scr)
     scr = run(m, "pginfo", 1.5)
-    check("A5 after 11 killed programs: frame pool 2048 of 2048, 0 'handled' kernel faults",
-          pool(scr) == (2048, 2048) and "page faults handled: 0" in scr, scr)
+    check("A5 after 11 killed programs: frame pool N of N, 0 'handled' kernel faults",
+          pool_full(scr) and "page faults handled: 0" in scr, scr)
     scr = run(m, "run good.sw", 2.5)
     check("A6 a normal program still runs (prints 'good', exit code 3)", "good" in scr and "exited with code 3" in scr, scr)
 
@@ -272,7 +276,7 @@ try:
             ok = False; print(s1); print(s2); break
     check("D1 30 rounds of (good, killed) programs all behave", ok)
     scr = run(m, "pginfo", 1.5)
-    check("D2 frame pool 2048 of 2048 after 60 runs", pool(scr) == (2048, 2048), scr)
+    check("D2 frame pool N of N after 60 runs", pool_full(scr), scr)
     scr = run(m, "pginfo -a", 3.0)
     check("D3 pginfo -a OK", "pginfo: OK" in scr, scr)
 

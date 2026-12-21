@@ -33,6 +33,8 @@
 #include "../core/bootinfo.h"
 #include "gui.h"
 #include "../drivers/keyboard.h"
+#include "../lib/font24.h"        /* DAY102: font24_select / font24_charset for the Language row */
+#include "../lib/i18n.h"          /* DAY102: ui_is_zh / ui_set_lang for the Settings language row */
 
 extern gui_window_t windows[MAX_WINDOWS];
 extern terminal_t   g_terminal;
@@ -196,6 +198,7 @@ static void draw_info_content(void)
  * drift apart. */
 enum {
     ROW_THEME = 0,
+    ROW_LANG,                 /* DAY102: interface language EN | 中文 */
     ROW_DESKICONS,
     ROW_DOCK,                 /* DAY77f: dock position: Left / Down / Right / Hide */
     ROW_OPACITY,
@@ -209,7 +212,7 @@ static int settings_scroll = 0; /* in rows, for overflow scrolling */
 /* Returns 1 if row `row` is a togglable control (vs read-only info) */
 static int row_is_toggle(int row)
 {
-    return row == ROW_THEME || row == ROW_DOCK || row == ROW_DESKICONS || row == ROW_OPACITY || row == ROW_INFO_RES;
+    return row == ROW_THEME || row == ROW_LANG || row == ROW_DOCK || row == ROW_DESKICONS || row == ROW_OPACITY || row == ROW_INFO_RES;
 }
 
 static int live_window_count(void)
@@ -229,19 +232,62 @@ static void draw_toggle(int x, int y, int on)
     gui_fill_disc(kx + 6, y + 7, 6, COL_WHITE);
 }
 
-static void draw_segmented(int x, int y, int is_light)
+/* DAY102: text centred in a segment of width w, through the translated 14 px UI font */
+static void seg_label(int x, int y, int w, const char *en, unsigned char col)
+{
+    gui_ui_text(x + (w - gui_ui_text_w(en)) / 2, y + 4, en, col);
+}
+
+static void draw_segmented2(int x, int y, int left_on, const char *a, const char *b)
 {
     /* Material segmented button: 1px outlined pill, selected half filled */
     int seg_w = 48, seg_h = 16;
     unsigned char on_txt = g_theme_light ? (unsigned char)COL_WHITE : (unsigned char)COL_BLACK;
     gui_round_rect(x, y, seg_w * 2, seg_h, 8, COL_PANEL_BORDER);
     gui_round_rect(x + 1, y + 1, seg_w - 1, seg_h - 2, 7,
-                   is_light ? (unsigned char)COL_BTN_TOGGLE_ON : (unsigned char)COL_WIN_BODY);
+                   left_on ? (unsigned char)COL_BTN_TOGGLE_ON : (unsigned char)COL_WIN_BODY);
     gui_round_rect(x + seg_w, y + 1, seg_w - 1, seg_h - 2, 7,
-                   !is_light ? (unsigned char)COL_BTN_TOGGLE_ON : (unsigned char)COL_WIN_BODY);
-    vga_draw_string(x + 6, y + 4, "Light", is_light ? on_txt : COL_TEXT_SECONDARY);
-    vga_draw_string(x + seg_w + 8, y + 4, "Dark", !is_light ? on_txt : COL_TEXT_SECONDARY);
+                   !left_on ? (unsigned char)COL_BTN_TOGGLE_ON : (unsigned char)COL_WIN_BODY);
+    seg_label(x, y, seg_w, a, left_on ? on_txt : COL_TEXT_SECONDARY);
+    seg_label(x + seg_w, y, seg_w, b, !left_on ? on_txt : COL_TEXT_SECONDARY);
 }
+
+/* DAY102: Language row = three segments  EN | 简体中文 | 正體中文  (the native names are drawn as they are, never translated) */
+#define LANG_SEGS 3
+static const int  lang_w[LANG_SEGS]   = { 36, 76, 76 };
+static const char *lang_txt[LANG_SEGS] = { "EN", "简体中文", "正體中文" };
+#define LANG_TOTAL_W (36 + 76 + 76)
+
+static int lang_current(void)
+{
+    if (!ui_is_zh()) return 0;
+    return !strcmp(font24_charset(), "zh-TW") ? 2 : 1;
+}
+
+static void draw_lang_segments(int x, int y)
+{
+    int sel = lang_current(), seg_h = 16;
+    unsigned char on_txt = g_theme_light ? (unsigned char)COL_WHITE : (unsigned char)COL_BLACK;
+    gui_round_rect(x, y, LANG_TOTAL_W, seg_h, 8, COL_PANEL_BORDER);
+    int sx = x;
+    for (int k = 0; k < LANG_SEGS; k++) {
+        gui_round_rect(sx + 1, y + 1, lang_w[k] - 1, seg_h - 2, 7,
+                       k == sel ? (unsigned char)COL_BTN_TOGGLE_ON : (unsigned char)COL_WIN_BODY);
+        seg_label(sx, y, lang_w[k], lang_txt[k], k == sel ? on_txt : COL_TEXT_SECONDARY);
+        sx += lang_w[k];
+    }
+}
+
+/* click -> segment index (-1 outside) */
+static int lang_hit(int seg_x, int seg_y, int x, int y)
+{
+    if (y < seg_y || y >= seg_y + 16 || x < seg_x || x >= seg_x + LANG_TOTAL_W) return -1;
+    int sx = seg_x;
+    for (int k = 0; k < LANG_SEGS; k++) { if (x < sx + lang_w[k]) return k; sx += lang_w[k]; }
+    return -1;
+}
+
+static void draw_segmented(int x, int y, int is_light) { draw_segmented2(x, y, is_light, "Light", "Dark"); }
 
 void gui_window2_settings_draw(void)
 {
@@ -277,13 +323,18 @@ void gui_window2_settings_draw(void)
 
         switch (row) {
         case ROW_THEME:
-            vga_draw_string(cx + ROW_PAD_X, label_y, "Theme:", COL_TEXT_PRIMARY);
+            gui_ui_text(cx + ROW_PAD_X, label_y, "Theme:", COL_TEXT_PRIMARY);
             draw_segmented(cx + cw - 6 - 96, ry + (ROW_H-16)/2, g_theme_light);
+            break;
+
+        case ROW_LANG:                                   /* DAY102 */
+            gui_ui_text(cx + ROW_PAD_X, label_y, "Language:", COL_TEXT_PRIMARY);
+            draw_lang_segments(cx + cw - 6 - LANG_TOTAL_W, ry + (ROW_H-16)/2);
             break;
 
         case ROW_DOCK: {
             /* DAY77f: 4-way segmented control, 4 x 44 px */
-            vga_draw_string(cx + ROW_PAD_X, label_y, "Dock:", COL_TEXT_PRIMARY);
+            gui_ui_text(cx + ROW_PAD_X, label_y, "Dock:", COL_TEXT_PRIMARY);
             static const char *dn[4] = { "Left", "Down", "Right", "Hide" };
             int dx0 = cx + cw - 6 - 176, dy0 = ry + (ROW_H - 16) / 2;
             unsigned char on_txt = g_theme_light ? (unsigned char)COL_WHITE : (unsigned char)COL_BLACK;
@@ -291,39 +342,39 @@ void gui_window2_settings_draw(void)
             for (int k = 0; k < 4; k++) {
                 int sel = (g_dock_pos == k);
                 gui_round_rect(dx0 + 1 + k * 44, dy0 + 1, 43, 14, 7, sel ? (unsigned char)COL_BTN_TOGGLE_ON : (unsigned char)COL_WIN_BODY);
-                vga_draw_string(dx0 + k * 44 + (44 - (int)strlen(dn[k]) * 8) / 2, dy0 + 4, (char *)dn[k], sel ? on_txt : COL_TEXT_SECONDARY);
+                seg_label(dx0 + k * 44, dy0, 44, dn[k], sel ? on_txt : COL_TEXT_SECONDARY);
             }
             break;
         }
 
         case ROW_DESKICONS:
-            vga_draw_string(cx + ROW_PAD_X, label_y, "Show Desktop Icons:", COL_TEXT_PRIMARY);
+            gui_ui_text(cx + ROW_PAD_X, label_y, "Show Desktop Icons:", COL_TEXT_PRIMARY);
             draw_toggle(cx + cw - 6 - 34, ry + (ROW_H-14)/2, g_show_desktop_icons);
             break;
 
         case ROW_OPACITY:
-            vga_draw_string(cx + ROW_PAD_X, label_y, "Window Opacity Sim:", COL_TEXT_PRIMARY);
+            gui_ui_text(cx + ROW_PAD_X, label_y, "Window Opacity Sim:", COL_TEXT_PRIMARY);
             draw_toggle(cx + cw - 6 - 34, ry + (ROW_H-14)/2, g_opacity_sim);
             break;
 
         case ROW_INFO_RES: {
             /* DAY58b: selectable. "<  800x450  >" pill: left half = previous mode, right half = next */
-            vga_draw_string(cx + ROW_PAD_X, label_y, "Resolution:", COL_TEXT_PRIMARY);
+            gui_ui_text(cx + ROW_PAD_X, label_y, "Resolution:", COL_TEXT_PRIMARY);
             int px = cx + cw - 6 - 96, py = ry + (ROW_H-16)/2;
             gui_round_rect(px, py, 96, 16, 8, COL_PANEL_BORDER);
             gui_round_rect(px + 1, py + 1, 94, 14, 7, COL_WIN_BODY);
-            vga_draw_string(px + 6, py + 4, "<", COL_BTN_TOGGLE_ON);
-            vga_draw_string(px + 96 - 14, py + 4, ">", COL_BTN_TOGGLE_ON);
+            gui_ui_text(px + 6, py + 4, "<", COL_BTN_TOGGLE_ON);
+            gui_ui_text(px + 96 - 14, py + 4, ">", COL_BTN_TOGGLE_ON);
             int nl = itoa10(SCREEN_W, numbuf);
             numbuf[nl] = 'x';
             itoa10(SCREEN_H, numbuf + nl + 1);
-            int tw = (int)strlen(numbuf) * 8;
-            vga_draw_string(px + (96 - tw) / 2, py + 4, numbuf, COL_TEXT_PRIMARY);
+            int tw = gui_ui_text_w(numbuf);
+            gui_ui_text(px + (96 - tw) / 2, py + 4, numbuf, COL_TEXT_PRIMARY);
             break;
         }
 
         case ROW_INFO_WINCOUNT: {
-            vga_draw_string(cx + ROW_PAD_X, label_y, "Open Windows:", COL_TEXT_SECONDARY);
+            gui_ui_text(cx + ROW_PAD_X, label_y, "Open Windows:", COL_TEXT_SECONDARY);
             {
                 char cap[12];
                 int  nl = itoa10(live_window_count(), numbuf);
@@ -332,7 +383,7 @@ void gui_window2_settings_draw(void)
                 int ci = 0; while (cap[ci]) { numbuf[nl + 1 + ci] = cap[ci]; ci++; }
                 numbuf[nl + 1 + ci] = 0;
             }
-            vga_draw_string(cx + cw - 6 - 32, label_y, numbuf, COL_TEXT_PRIMARY);
+            gui_ui_text(cx + cw - 6 - gui_ui_text_w(numbuf), label_y, numbuf, COL_TEXT_PRIMARY);
             break;
         }
         }
@@ -385,6 +436,18 @@ int gui_window2_settings_click(int x, int y)
             gui_apply_theme(0); return 1;   /* Dark */
         }
         return 1; /* clicked in row but missed both segments — still consume */
+    }
+
+    if (row == ROW_LANG) {                                   /* DAY102: EN | 简体中文 | 正體中文 */
+        int hit = lang_hit(cx + cw - 6 - LANG_TOTAL_W, ry + (ROW_H-16)/2, x, y);
+        if (hit == 0) ui_set_lang(0);
+        else if (hit == 1 || hit == 2) {
+            if (lang_current() != hit &&                                   /* already active: nothing to load */
+                font24_select(hit == 2 ? "zh-TW" : "zh-CN") >= 0)           /* font load failed: keep the old language */
+                ui_set_lang(1);
+        }
+        if (hit >= 0) g_terminal.redraw_needed = 1;
+        return 1;
     }
 
     if (row == ROW_DOCK) {

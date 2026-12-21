@@ -279,7 +279,7 @@ static int32_t sys_clock(uint32_t a1, uint32_t a2, uint32_t a3, uint32_t a4, uin
 static int32_t sys_sysinfo(uint32_t what, uint32_t ubuf, uint32_t size, uint32_t a4, uint32_t a5, uint32_t a6)
 {
     (void)a4; (void)a5; (void)a6;
-    static char tmp[4096];
+    static char tmp[8192];                       /* DAY102: Chinese text is ~3 bytes a character */
     if (size == 0 || size > sizeof tmp) size = sizeof tmp;
     if (!luma_user_range_ok(ubuf, size)) return -LUMA_EFAULT;
     int n = sysinfo_text((int)what, tmp, size);

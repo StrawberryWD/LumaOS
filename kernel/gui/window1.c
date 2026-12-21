@@ -627,6 +627,10 @@ static void gui_text_raw(int x, int y, const char *en, unsigned char col)
     else               vga_draw_string(x, y, (char *)t, col);
 }
 
+/* DAY102: non-static entry points for window2.c (Settings draws its labels through the same translated, clipped text path) */
+void gui_ui_text(int x, int y, const char *en, unsigned char col) { gui_text(x, y, en, col); }
+int  gui_ui_text_w(const char *en) { return gui_text_w(en); }
+
 /* text with a 1px drop shadow (labels on the desktop) */
 static void gui_draw_text_shadow(int x, int y, char *s, unsigned char fg, unsigned char sh)
 {
