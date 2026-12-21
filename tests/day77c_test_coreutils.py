@@ -178,7 +178,7 @@ def hd_suite(m, tag):
     s = run(m, "set PATH=.:IDE3/System/Sys"); s = run(m, "ls w77c/bin")
     check(tag + "restoring PATH brings ls back", has(s, "hi.sw"), s)
     s = run(m, "pginfo", 1.5)
-    check(tag + "no frame leak", "2048of2048framesfree" in squash(s), s[-300:])
+    check(tag + "no frame leak", __import__("re").search(r"(\d+)of\1framesfree", squash(s)), s[-300:])
 
 IMG = "build-text/test-d77c.img"
 shutil.copyfile("lumaos-5.0-text.img", IMG)

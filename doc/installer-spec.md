@@ -192,3 +192,13 @@ Ring 3 程序不能直接 `out` IDE 端口，新增受限系统调用（号接�
 - HiDPI 下的图案：关闭 = 6×6 叉（2 px 线），最大化 = 8×8 的 2 px 外框（还原时为两个叠放的方框），最小化 = 8×2 横条；经典模式像素不变。
 - 测试 `day101_test_buttons.py`：经典圆盘 11 px，HiDPI 15 px、间隔一致、叉为白色，点击绿盘能最大化，`ui hidpi off` 恢复。
 
+## 21. Day 102：Settings / Info 中文化
+
+- 默认语言改为中文（`g_zh = 1`，字库载入后生效；`ui en` / Settings 里的 EN 切回英文）。
+- Settings（`window2.c`）所有标签经 `gui_ui_text()`（= 带翻译的 14 点阵文字）绘制；`kernel/lib/i18n.c` 新增 13 条译文。“语言”行为三段 **EN | 简体中文 | 正體中文**（原生名称，不翻译）；点中文段先 `font24_select("zh-CN"|"zh-TW")` 再 `ui_set_lang(1)`，字库载入失败则保持原语言。
+- `sysinfo.c`：version / info / help 文字由 `L(en, 简, 繁)` 按界面语言和字库字符集生成；`cmd_zh[]` 给每条 shell 命令的说明提供简/繁译文，找不到的回退英文。中文用 `\t` 分列（14 点阵字体的 ASCII 是比例宽度，不能用空格对齐）。
+- `win_text14`（`WD_TEXT14 = 8`）：用户程序可以用与窗口/菜单同款的 14 点阵字体画 UTF-8 文字；`textview.h` 检测到非 ASCII 就用它（18 px 行距，`\t` 起 128 px 的第二列），纯英文仍用 8×8 字体，画面不变。内核 `printf` 会把 `\n` 变成 `\r\n`，文字视图把 `\r` 当行结束。`SYS_SYSINFO` 缓冲 4096 → 8192（中文约 3 字节/字）。
+- 测试 `day102_test_i18n.py`：默认中文、Help/Version/Info 中文窗口（行数/行距）、英文模式保持 8×8、简繁体窗口不同、Settings 三段语言开关（EN / 正體中文 / 简体中文）。
+- 顺带修了随时间过时的旧测试：页框池大小（2048 → 现为 1280，改为“全部空闲”）、day58b / day58c 的开环鼠标移动（改用读取内核鼠标坐标的闭环 `move_to`）、day50 的 help 检查（命令表比 25 行文本屏长）。
+- Release：`tools/make_release.sh` 从构建产物打包 ISO + VMware 包 + `SHA256SUMS`；`release.yml` 在计划里最新 ✅ 的那一天还没有 Release 时，由 CI 从源码构建并发布（二进制不必手工提交）。
+

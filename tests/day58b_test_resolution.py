@@ -8,7 +8,10 @@ For BOTH display backends (QEMU -vga std = Bochs BGA 8bpp, -vga vmware = SVGA II
 """
 import sys, os, time
 sys.path.insert(0, os.path.dirname(__file__))
+from day43_helpers import *
 from day43_helpers import Machine
+_src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "day82_test_demo.py")).read()
+exec(_src[_src.index("def move_to"):_src.index("DOCK_TERM, DOCK_FILES")])   # DAY102: move_to(g, x, y) closed loop
 from PIL import Image
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 os.chdir(ROOT)
@@ -53,14 +56,8 @@ for vga in ("std", "vmware"):
         s = g.gui_screen()
         check("[%s] back to 800x450" % vga, "800x450" in s)
         # ---- wallpaper stress with the mouse: minimise the terminal, toggle the theme many times ----
-        def mv(x, y):
-            x = int(x / 1.5); y = int(y / 1.5)
-            for _ in range(40): g.send("mouse_move -40 -40", 0.04)
-            cx = cy = 0
-            while cx < x or cy < y:
-                dx = min(4, x - cx); dy = min(4, y - cy)
-                g.send("mouse_move %d %d" % (dx, dy), 0.04); cx += dx; cy += dy
-            time.sleep(0.4)
+        def mv(x, y):                              # DAY102: closed loop on the kernel's mouse_x/mouse_y (the old open-loop /1.5 scaling no longer lands on the buttons)
+            move_to(g, x, y); time.sleep(0.3)
         def click():
             g.send("mouse_button 1", 0.2); time.sleep(0.15); g.send("mouse_button 0", 0.2); time.sleep(0.6)
         mv(762, 31); click()                       # minimise the main terminal -> wallpaper visible

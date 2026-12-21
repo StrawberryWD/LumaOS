@@ -47,6 +47,9 @@ int  gui_set_resolution(int w, int h);   /* 0 = ok; re-fits every window */
 /* DAY98b: HiDPI mode (`ui hidpi on`): roomier menu / title bars (26 / 24 px) around the same crisp 14 px UI font. Off (default) = the classic 20 / 16 px bars with the 14 px scaled font. gui_set_hidpi() re-fits every window. */
 extern int g_hidpi;
 int  gui_set_hidpi(int on);
+/* DAY102: translated UI text for window2.c (Settings): English key -> ui_tr() -> crisp 14 px font; width for centring / right-align */
+void gui_ui_text(int x, int y, const char *en, unsigned char col);
+int  gui_ui_text_w(const char *en);
 #define MENUBAR_H      (g_hidpi ? 26 : 20)      /* top menu bar height (px) */
 #define DOCK_W         48      /* dock width when it is on the left/right (px) */
 #define DOCK_H         48      /* dock height when it is at the bottom (px) */

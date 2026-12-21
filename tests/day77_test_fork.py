@@ -5,7 +5,7 @@
     (pcpcpc), execv in a child, crashing child (killed, parent survives), grandchild, process table full (EAGAIN
     after 7 children), child-grown heap
   * `run fork.sw orphan`: the parent exits first, the child still runs to completion before the prompt returns
-  * no frame leak (pginfo 2048 of 2048 before/after, also after the orphan run); programs without fork unaffected
+  * no frame leak (pginfo N of N before/after, also after the orphan run); programs without fork unaffected
   * GUI (std + vmware)
 """
 import shutil, subprocess, sys, os, re, time
@@ -46,14 +46,14 @@ try:
     m.line("cd IDE3", 1.0)
     verify("run fork.sw", run_prog(m, "run fork.sw", 12))
     s = run_prog(m, "pginfo", 1.5)
-    check("no frame leak after fork.sw", "2048of2048framesfree" in squash(s), s[-300:])
+    check("no frame leak after fork.sw", __import__("re").search(r"(\d+)of\1framesfree", squash(s)), s[-300:])
     s = run_prog(m, "run fork.sw orphan", 8); q = squash(s)
     check("orphan: parent exits first, child still completes before the prompt",
           "orphan:parentexitsfirst" in q and "orphan:childstarts" in q and "orphan:childstillrunsaftertheparentexited" in q, s[-600:])
     check("orphan: order parent, child start, child end",
           q.find("parentexitsfirst") < q.find("childstarts") < q.find("childstillruns"), s[-600:])
     s = run_prog(m, "pginfo", 1.5)
-    check("no frame leak after the orphan run", "2048of2048framesfree" in squash(s), s[-300:])
+    check("no frame leak after the orphan run", __import__("re").search(r"(\d+)of\1framesfree", squash(s)), s[-300:])
     verify("second run (state reset)", run_prog(m, "run fork.sw", 12))
     s = run_prog(m, "run exec.sw", 10)
     check("programs without fork unaffected (exec.sw chain)", "exec.sw:stage1allchecksOK" in squash(s), s[-500:])

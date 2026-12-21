@@ -3,7 +3,7 @@
 #include "font24.h"
 #include "string.h"
 
-static int g_zh;
+static int g_zh = 1;                      /* DAY102: Chinese by default (effective once the CJK font is loaded; `ui en` switches back) */
 typedef struct { const char *en, *sc, *tc; } tr_t;
 static const tr_t g_tr[] = {
     { "Terminal",         "终端",           "終端" },
@@ -26,6 +26,20 @@ static const tr_t g_tr[] = {
     { "Help",             "帮助",           "說明" },
     { "Version",          "版本",           "版本" },
     { "Desktop",          "桌面",           "桌面" },
+    /* DAY102: Settings window labels */
+    { "Theme:",            "主题：",           "主題：" },
+    { "Light",             "浅色",             "淺色" },
+    { "Dark",              "深色",             "深色" },
+    { "Dock:",             "停靠栏：",         "停靠列：" },
+    { "Left",              "左",               "左" },
+    { "Down",              "下",               "下" },
+    { "Right",             "右",               "右" },
+    { "Hide",              "隐藏",             "隱藏" },
+    { "Show Desktop Icons:", "显示桌面图标：", "顯示桌面圖示：" },
+    { "Window Opacity Sim:", "窗口透明度模拟：", "視窗透明度模擬：" },
+    { "Resolution:",       "分辨率：",         "解析度：" },
+    { "Open Windows:",     "打开的窗口：",     "開啟的視窗：" },
+    { "Language:",         "语言：",           "語言：" },
 };
 #define N_TR ((int)(sizeof g_tr / sizeof g_tr[0]))
 
