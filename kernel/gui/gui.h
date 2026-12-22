@@ -55,6 +55,8 @@ int  gui_ui_text_w(const char *en);
 #define DOCK_H         48      /* dock height when it is at the bottom (px) */
 #define DOCK_ICON_SZ   36      /* dock icon square size */
 #define TITLEBAR_H     (g_hidpi ? 24 : 16)      /* window title bar height */
+/* DAY103: the one text metric. y to pass to the UI text calls so that text is vertically centred in a box [top, top+h). */
+#define GUI_TEXT_Y(top, h) ((top) + ((h) - 8) / 2)
 #define WIN_BTN_W      (g_hidpi ? 16 : 12)   /* close/max/min button width (DAY101: 16 with `ui hidpi on`) */
 #define WIN_BTN_H      (g_hidpi ? 16 : 12)   /* button height */
 #define RESIZE_HANDLE_SZ 8     /* resize grip size (px, bottom-right) */
