@@ -239,15 +239,17 @@ unsigned font_checksum(void)          /* FNV-1a over the 95x8 table: the same va
 /* DAY77d: 8x8 位图的字形（用户窗口把文字画进自己的画布时要用）；不可打印字符 -> NULL */
 const unsigned char *font_glyph(char c)
 {
+    /* DAY104: a UTF-8 lead byte (or invalid high byte) = hollow box, its continuation bytes draw nothing */
+    static const unsigned char unknown[8] = { 0x7E, 0x42, 0x42, 0x42, 0x42, 0x42, 0x7E, 0x00 };
+    if ((unsigned char)c >= 0xC0) return unknown;
     if (c < 32 || c > 126) return (const unsigned char *)0;
     return font_bitmap[(unsigned char)c - 32];
 }
 
 void vga_draw_char(int x, int y, char c, unsigned char color)
 {
-    if (c < 32 || c > 126) return;
-
-    const unsigned char *bitmap = font_bitmap[(unsigned char)c - 32];
+    const unsigned char *bitmap = font_glyph(c);
+    if (!bitmap) return;
 
     for (int row = 0; row < 8; row++) {
         unsigned char byte = bitmap[row];
