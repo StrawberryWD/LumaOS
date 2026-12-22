@@ -219,6 +219,8 @@ uint32_t font_utf8_next(const char **sp)
         c = (c << 6) | (s[i] & 0x3F);
     }
     *sp += n + 1;
+    /* DAY104: overlong forms (C0 80 would end the string early), surrogates and > U+10FFFF are invalid */
+    if (c < (n == 1 ? 0x80u : n == 2 ? 0x800u : 0x10000u) || (c >= 0xD800u && c <= 0xDFFFu) || c > 0x10FFFFu) return 0xFFFD;
     return c;
 }
 

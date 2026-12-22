@@ -1540,6 +1540,7 @@ static int z_dec(const char *s, int len, int i, uint32_t *cp)
         if (i + k >= len || ((unsigned char)s[i + k] & 0xC0) != 0x80) { *cp = 0xFFFD; return k; }
         v = (v << 6) | ((unsigned char)s[i + k] & 0x3F);
     }
+    if (v < (n == 1 ? 0x80u : n == 2 ? 0x800u : 0x10000u) || (v >= 0xD800u && v <= 0xDFFFu) || v > 0x10FFFFu) v = 0xFFFD;   /* DAY104 */
     *cp = v; return n + 1;
 }
 static int z_cells(uint32_t cp) { return cp < 0x80 ? (cp >= 32 ? 1 : 0) : 2; }
