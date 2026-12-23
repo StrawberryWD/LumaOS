@@ -1526,6 +1526,14 @@ static void gui_build_prompt(char *prompt)
  *
  * The old separator line / reserved 14 px strip are gone: the text area
  * now uses the whole client rectangle. */
+/* DAY105: does the terminal hold any non-ASCII byte (history or input line)? */
+static int term_has_high(const terminal_t *t)
+{
+    for (int v = 0; v <= t->total_lines && v < (int)(sizeof t->lines / sizeof t->lines[0]); v++)
+        for (int i = 0; i < t->lines[v].len; i++) if ((unsigned char)t->lines[v].text[i] >= 0x80) return 1;
+    for (int i = 0; i < t->input_len; i++) if ((unsigned char)t->input[i] >= 0x80) return 1;
+    return 0;
+}
 /* ---- DAY99: CJK terminal layout (ui zh): 8x16 cells, an ASCII char = 1 cell, anything else = 2. Text is stored as UTF-8 bytes (one colour per
  * byte; the first byte's colour is used). A character never straddles two rows: when it does not fit it moves to the next row. ---- */
 static int z_dec(const char *s, int len, int i, uint32_t *cp)
@@ -1579,7 +1587,8 @@ void terminal_render(terminal_t *t, int wx, int wy, int ww, int wh)
 
     gui_fill_body(g_render_win, cx, cy, cw, ch, COL_TERM_BG);   /* PRE-3: opacity-aware */
 
-    int z  = ui_is_zh() && font14_ready();           /* DAY99: CJK terminal (8x16 cells) */
+    /* DAY99: CJK terminal (8x16 cells). DAY105: also in English mode while the terminal holds non-ASCII text (file names) */
+    int z  = font14_ready() && (ui_is_zh() || term_has_high(t));
     int rh = z ? 16 : 9;
     int visible_rows = ch / rh;
     int visible_cols = cw / 8;

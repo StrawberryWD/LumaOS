@@ -1326,6 +1326,8 @@ for f in user-out/*.sw; do
     [ "$(basename "$f")" = fsops.sw ] && continue
     [ -f "$f" ] && SYS_ADD+=(--add "$(prog_spec "$f")")
 done
+# DAY105: tests can put extra files (HOST:NAME, space separated) into the system image
+for s in ${LUMA_SYS_EXTRA:-}; do SYS_ADD+=(--add "$s"); done
 python3 tools/mkfs.lmfs -o "$SYSLMFS" "${SYS_ADD[@]}" >/dev/null || die "mkfs.lmfs (system image)"
 echo "[lmfs] $SYSLMFS ($(stat -c%s "$SYSLMFS") bytes): welcome.txt + example programs"
 

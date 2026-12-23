@@ -257,7 +257,7 @@ def build_dirent(inode_num, name, used=True):
     的 's' 格式会自动补 0，超出 NAME_MAX 会在这里提前报错，而不是
     让 struct.pack 默默截断）。
     """
-    name_bytes = name.encode("ascii")
+    name_bytes = name.encode("utf-8")
     if len(name_bytes) > NAME_MAX:
         raise ValueError("目录项名字超出 NAME_MAX=%d: %r" % (NAME_MAX, name))
     return struct.pack(
@@ -323,7 +323,7 @@ def parse_add_spec(spec):
     if not name or any(x in ("", ".", "..") for x in parts):
         raise ValueError("--add 的 LMFS 文件名不合法: %r" % spec)
     for x in parts:
-        if len(x.encode("ascii")) > NAME_MAX:
+        if len(x.encode("utf-8")) > NAME_MAX:
             raise ValueError("--add 的文件名超出 NAME_MAX=%d: %r" % (NAME_MAX, name))
     return host, name
 
@@ -599,7 +599,7 @@ def verify(output_path, inode_count, layout, verbose=True):
     dotdot_raw = data[rd_off + DIRENT_SIZE : rd_off + 2 * DIRENT_SIZE]
     for raw, expect_name in ((dot_raw, "."), (dotdot_raw, "..")):
         inode_num, used, name_len, name_raw = struct.unpack(DIRENT_FMT, raw)
-        name = name_raw.split(b"\x00", 1)[0].decode("ascii")
+        name = name_raw.split(b"\x00", 1)[0].decode("utf-8")
         assert used == 1 and inode_num == ROOT_INODE_NUM and name == expect_name, \
             "根目录 '%s' 目录项内容不对：used=%d inode=%d name=%r" \
             % (expect_name, used, inode_num, name)

@@ -116,7 +116,8 @@ static int tree_main(int argc, char **argv)
 
 
 /* ===================== DAY77e：图形界面 ===================== */
-#define ROWH      12
+#define ROWH      g_rowh      /* DAY105: 12, or 18 when a name / the path is not ASCII (14 px font) */
+static int g_rowh = 12;
 #define BTN_Y     4
 #define BTN_H     14
 #define LIST_Y    40
@@ -139,6 +140,12 @@ static char g_in[32];
 static char g_msg[72];
 static unsigned g_sig;                                    /* 目录内容的“指纹”，轮询时用来发现外部改动 */
 
+static int has_high(const char *s) { for (; *s; s++) if ((unsigned char)*s >= 0x80) return 1; return 0; }
+/* DAY105: non-ASCII text (Chinese names) uses the 14 px UTF-8 font; y is the top of the 8x8 text it replaces */
+static void text_u(int x, int y, int color, const char *s)
+{
+    if (!has_high(s) || win_text14(x, y - 4, color, s) < 0) win_text(x, y, color, s);
+}
 static int rows_visible(void) { int r = (g_h - LIST_Y - 16) / ROWH; return r < 1 ? 1 : r; }
 
 static void load(void)
@@ -205,6 +212,8 @@ static void load_sig(void) { load(); g_sig = dir_signature(); }
 
 static void draw(void)
 {
+    g_rowh = has_high(g_path) ? 18 : 12;
+    for (int i = 0; i < g_n; i++) if (has_high(g_ents[i].name)) g_rowh = 18;
     win_clear(WC_WIN_BODY);
     for (int i = 0; i < NBTN; i++) {
         win_frame(g_btn[i].x, BTN_Y, g_btn[i].w, BTN_H, WC_PANEL_BORDER);
@@ -216,7 +225,9 @@ static void draw(void)
     snprintf(pb, sizeof pb, "%s", g_path[0] ? g_path : "(volumes)");
     int maxc = (g_w - 16) / 8;
     int pl = (int)strlen(pb);
-    win_text(8, 25, WC_TEXT, pl > maxc ? pb + (pl - maxc) : pb);
+    const char *shown = pl > maxc ? pb + (pl - maxc) : pb;
+    while (((unsigned char)*shown & 0xC0) == 0x80) shown++;   /* DAY105: start on a character boundary */
+    text_u(8, 25, WC_TEXT, shown);
     int r = rows_visible();
     for (int i = 0; i < r && g_top + i < g_n; i++) {
         int idx = g_top + i, y = LIST_Y + i * ROWH;
@@ -225,10 +236,10 @@ static void draw(void)
         if (idx == g_sel) { win_rect(4, y - 1, g_w - 8, ROWH, WC_HILITE); fg = WC_HILITE_TEXT; }
         char nm[40];
         snprintf(nm, sizeof nm, "%s%s", e->name, e->type == DT_DIR ? "/" : "");
-        win_text(8, y + 1, fg, nm);
+        text_u(8, y + (ROWH - 10) / 2, fg, nm);
         if (e->type == DT_FILE) {
             char sz[24]; size_str(sz, sizeof sz, e->size);
-            win_text(g_w - 12 - (int)strlen(sz) * 8, y + 1, fg, sz);
+            win_text(g_w - 12 - (int)strlen(sz) * 8, y + (ROWH - 10) / 2, fg, sz);
         }
     }
     if (g_n == 0) win_text(8, LIST_Y + 1, WC_TEXT2, "(empty)");
@@ -238,7 +249,7 @@ static void draw(void)
     else if (g_mode == M_CONFIRM) snprintf(st, sizeof st, "Delete '%s'? (y/n)", g_n ? g_ents[g_sel].name : "");
     else if (g_msg[0]) snprintf(st, sizeof st, "%s", g_msg);
     else snprintf(st, sizeof st, "%d items%s", g_n, g_clip[0] ? "  [clipboard]" : "");
-    win_text(4, g_h - 11, WC_TEXT, st);
+    text_u(4, g_h - 11, WC_TEXT, st);
     win_present();
 }
 
