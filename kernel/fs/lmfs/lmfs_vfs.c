@@ -152,6 +152,9 @@ static int lmfs_vfs_readdir(vfs_node_t *dir_node, uint32_t index,
             out_node->name[i] = e->name[i];
             i++;
         }
+        /* DAY105: never cut a UTF-8 character in half */
+        if (e->name[i] != '\0')
+            while (i > 0 && ((unsigned char)e->name[i] & 0xC0) == 0x80) i--;
         out_node->name[i] = '\0';
     }
 

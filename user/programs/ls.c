@@ -21,7 +21,9 @@ static void print_entry(const dirent_t *d, int longfmt)
         return;
     }
     printf("%s", shown);
-    for (int s = (int)strlen(shown); s < 16; s++) putchar(' ');          /* 对齐到 16 列，和内置 ls 一样 */
+    int cols = 0;                                   /* DAY105: display columns, not bytes (ASCII 1, anything else 2) */
+    for (const unsigned char *c = (const unsigned char *)shown; *c; c++) cols += *c < 0x80 ? 1 : *c >= 0xC0 ? 2 : 0;
+    do putchar(' '); while (++cols < 16);                 /* 对齐到 16 列，至少留一个空格 */
     if (d->type == DT_FILE) printf("%u bytes", d->size);
     putchar('\n');
 }

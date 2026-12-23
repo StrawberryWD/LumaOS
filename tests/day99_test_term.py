@@ -64,7 +64,11 @@ try:
     check("zh-TW priority: line 1 pixel exact (亚 style differences resolved to Big5 glyphs)", find(png, *mask(L1, True)) is not None)
     g.line("ui en", 1.5); 
     png = g.png("build-text/d99_en.png")
-    check("`ui en` restores the classic 8x9 terminal (no 8x16 rendering of line 1 any more)", find(png, *mask(L1, True)) is None)
+    check("DAY105: after `ui en`, Chinese still in the scrollback stays readable (8x16)", find(png, *mask(L1, True)) is not None)
+    g.line("clear", 1.5); g.line("echo classicrow", 1.0); png = g.png("build-text/d99_en2.png")
+    im = Image.open(png).convert("RGB")
+    ink, w = mask("classicrow", True)
+    check("DAY105: after `clear` the classic 8x9 terminal is back (no 8x16 ASCII glyphs)", find(png, ink, w) is None)
     g.line("echo hello", 1.0)
     check("shell alive after switching back", "hello" in g.gui_screen())
 finally:
