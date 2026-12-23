@@ -361,7 +361,7 @@ void    perror(const char *s);
  *   qsort / atoi / strrchr / strcat / strcasecmp / strstr  —— ls/explorer 排序和解析参数用的小工具 */
 #define DT_FILE 1
 #define DT_DIR  2
-typedef struct { unsigned size; unsigned type; char name[32]; } dirent_t;
+typedef struct { unsigned size; unsigned type; char name[56]; } dirent_t;
 typedef struct { unsigned size; unsigned type; } stat_t;
 int   readdir(const char *path, unsigned index, dirent_t *out);
 int   stat(const char *path, stat_t *st);

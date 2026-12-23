@@ -20,7 +20,7 @@ try:
         g.line("ls", 2.5); g.png("build-text/d105_ls.png")
         out = g.screen().encode("latin-1", "replace").decode("utf-8", "replace")
         check("ls prints the Chinese name intact", "中文文件.txt" in out, out[-600:])
-        check("long name is cut between characters", "一二三四五六七八九十" in out and "\ufffd" not in out, out[-600:])
+        check("DAY106: a 40-byte Chinese name is shown whole", "一二三四五六七八九十甲乙.txt" in out, out[-600:])
         g.line("explorer", 5); g.png("build-text/d105_explorer.png")
     finally:
         g.close()
