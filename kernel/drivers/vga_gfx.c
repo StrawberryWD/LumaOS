@@ -627,6 +627,17 @@ void vga_flip(void)
     svga_force_full = 0;
 }
 
+/* DAY107: pixels that changed since the last flip but that `covers` does not include (call before vga_flip) */
+uint32_t vga_dirty_missed(int (*covers)(int x, int y))
+{
+    uint32_t n = 0;
+    if (svga_force_full) return 0;
+    for (int y = 0; y < VGA_HEIGHT; y++)
+        for (int x = 0; x < VGA_WIDTH; x++)
+            if (back_buffer[y * VGA_STRIDE + x] != prev_frame[y * VGA_STRIDE + x] && !covers(x, y)) n++;
+    return n;
+}
+
 void vga_gfx_stats(uint32_t *frames, uint32_t *rows_written, uint32_t *rows_total)
 {
     if (frames) *frames = gfx_stats.frames;

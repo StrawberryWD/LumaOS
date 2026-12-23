@@ -129,6 +129,7 @@
 #include "../core/kernel.h"
 #include "../core/bootinfo.h"
 #include "gui.h"
+#include "dirty.h"      /* DAY107 */
 #include "../proc/proc.h"
 #include "../mm/aspace.h"
 #include "../drivers/keyboard.h"
@@ -994,7 +995,8 @@ void gui_draw_dock(void)
 #define TIP_H (g_hidpi ? 24 : 20)
 static void gui_draw_dock_tooltip(void)
 {
-    if (g_dock_pos == DOCK_HIDDEN) return;
+    static int shown, sx, sy, sw;                    /* DAY107: it can appear on a frame where nothing else changed */
+    if (g_dock_pos == DOCK_HIDDEN) { shown = 0; return; }
     int dx, dy, dw, dh; dock_rect(&dx, &dy, &dw, &dh);
     int hov = dock_hover_item(mouse_x, mouse_y);
     if (hov >= 0) {
@@ -1006,10 +1008,18 @@ static void gui_draw_dock_tooltip(void)
         else                                { tx = dx + dw + 4; ty = d->y + DOCK_ICON_SZ / 2 - TIP_H / 2; }
         if (tx < 2) tx = 2;
         if (tx + tw > SCREEN_W - 2) tx = SCREEN_W - 2 - tw;
+        if (!shown || tx != sx || ty != sy || tw != sw) {
+            if (shown) dirty_add(sx - 8, sy - 8, sw + 16, TIP_H + 16);
+            dirty_add(tx - 8, ty - 8, tw + 16, TIP_H + 16);
+            shown = 1; sx = tx; sy = ty; sw = tw;
+        }
         gui_draw_shadow_r(tx, ty, tw, TIP_H, 5);
         gui_round_rect(tx, ty, tw, TIP_H, 5, COL_PANEL_BORDER);
         gui_round_rect(tx + 1, ty + 1, tw - 2, TIP_H - 2, 4, COL_POPUP_BG);
         gui_text(tx + (g_hidpi ? 8 : 6), GUI_TEXT_Y(ty, TIP_H), d->label, COL_MENUTEXT);
+    } else if (shown) {
+        dirty_add(sx - 8, sy - 8, sw + 16, TIP_H + 16);
+        shown = 0;
     }
 }
 
@@ -1577,6 +1587,22 @@ static void z_draw(const char *s, const unsigned char *colr, int len, int vc, in
     }
 }
 
+/* DAY107: a terminal records only the screen rows whose text, colour or cursor changed */
+#define TROWS 128
+static unsigned g_trow[MAX_WINDOWS][TROWS];
+static unsigned term_hash(unsigned h, const char *s, const unsigned char *c, int n)
+{
+    for (int i = 0; i < n; i++) h = (((h ^ (unsigned char)s[i]) * 16777619u) ^ c[i]) * 16777619u;
+    return h;
+}
+static void term_row(int row, unsigned h, int x, int y, int w, int rh)
+{
+    int id = g_render_win;
+    if (id < 0 || id >= MAX_WINDOWS || row >= TROWS) { dirty_add(x, y, w, rh); return; }
+    h = (h ^ (unsigned)(x * 31 + y * 1009 + w * 7 + rh)) * 16777619u;
+    if (g_trow[id][row] != h) { g_trow[id][row] = h; dirty_add(x, y, w, rh); }
+}
+
 void terminal_render(terminal_t *t, int wx, int wy, int ww, int wh)
 {
     int cx = wx + 2;
@@ -1652,6 +1678,8 @@ void terminal_render(terminal_t *t, int wx, int wy, int ww, int wh)
             int lo = start > r ? start - r : 0, hi = n;
             if (hi - lo > visible_rows - screen_row) hi = lo + visible_rows - screen_row;
             z_draw(t->lines[v].text, t->lines[v].color, len, visible_cols, lo, hi, cx, cy + screen_row * rh);
+            for (int k = lo; k < hi; k++)
+                term_row(screen_row + k - lo, term_hash((unsigned)k, t->lines[v].text, t->lines[v].color, len), cx, cy + (screen_row + k - lo) * rh, cw, rh);
             screen_row += hi - lo; r += n; continue;
         }
         for (int k = 0; k < n && screen_row < visible_rows; k++) {
@@ -1660,6 +1688,7 @@ void terminal_render(terminal_t *t, int wx, int wy, int ww, int wh)
             int to   = from + visible_cols;
             if (to > len) to = len;
             int dy = cy + screen_row * 9;
+            term_row(screen_row, term_hash(1, t->lines[v].text + from, t->lines[v].color + from, to - from), cx, dy, cw, 9);
             for (int col = from; col < to; col++) {
                 char c = t->lines[v].text[col];
                 if (c >= 32 && c <= 126)
@@ -1675,6 +1704,11 @@ void terminal_render(terminal_t *t, int wx, int wy, int ww, int wh)
         int lo = start > hist_rows ? start - hist_rows : 0, hi = live_rows;
         if (hi - lo > visible_rows - screen_row) hi = lo + visible_rows - screen_row;
         z_draw(live_s, live_c, live_len, visible_cols, lo, hi, cx, cy + screen_row * rh);
+        for (int k = lo; k < hi; k++) {
+            unsigned h = term_hash((unsigned)k, live_s, live_c, live_len);
+            if (k == cur_row && gui_blink_on() && t->scroll_offset == 0) h = (h ^ (unsigned)(cur_col + 1)) * 16777619u;
+            term_row(screen_row + k - lo, h, cx, cy + (screen_row + k - lo) * rh, cw, rh);
+        }
         if (cur_row >= lo && cur_row < hi && gui_blink_on() && t->scroll_offset == 0)
             vga_draw_rect(cx + cur_col * 8, cy + (screen_row + cur_row - lo) * rh, 2, 16, COL_TERM_CUR);
         screen_row += hi - lo;
@@ -1692,10 +1726,23 @@ void terminal_render(terminal_t *t, int wx, int wy, int ww, int wh)
             if (c >= 32 && c <= 126)
                 vga_draw_char(cx + (k - from) * 8, dy, c, colr);
         }
+        {
+            unsigned h = 3;
+            for (int k = from; k < to; k++) h = (h ^ (unsigned char)(k < pl ? prompt[k] : t->input[k - pl])) * 16777619u + (k < pl);
+            if (lr == cur_row && gui_blink_on() && t->scroll_offset == 0) h = (h ^ (unsigned)(cur_col + 1)) * 16777619u;
+            term_row(screen_row, h, cx, dy, cw, 9);
+        }
         /* blinking cursor bar on the row it falls on */
         if (lr == cur_row && gui_blink_on() && t->scroll_offset == 0)
             vga_draw_rect(cx + cur_col * 8, dy, 2, 8, COL_TERM_CUR);
         screen_row++;
+    }
+
+    for (int k = screen_row; k < visible_rows; k++) term_row(k, 5, cx, cy + k * rh, cw, rh);     /* DAY107: blank rows */
+    {   /* DAY107: scrollbar */
+        static unsigned sb[MAX_WINDOWS];
+        unsigned h = ((unsigned)vrows * 4099u + (unsigned)start) * 16777619u + (unsigned)(wx + ww + cy * 7 + ch * 131);
+        if (g_render_win >= 0 && g_render_win < MAX_WINDOWS && sb[g_render_win] != h) { sb[g_render_win] = h; dirty_add(wx + ww - 4, cy, 3, ch); }
     }
 
     /* ---- scrollbar (over the whole virtual buffer incl. the live line) ---- */
@@ -2403,8 +2450,108 @@ static void uw_refit(void)
     }
 }
 
+/* ===== DAY107: record what changed since the previous frame =====
+ * Window state is compared in one place. Anything not understood marks the whole screen (doc/dirty-rect.md). */
+#define DIRTY_PAD 8                                   /* shadows reach a few px outside the window */
+typedef struct { int on, x, y, w, h; unsigned title; } dsnap_t;
+static struct { uint32_t frames, full, missed, area_k; } g_dst;
+static unsigned char g_uw_marked[UW_MAX];
+
+void gui_uwin_mark(int id) { if (id >= 0 && id < UW_MAX) g_uw_marked[id] = 1; }
+
+static unsigned dhash(unsigned h, unsigned v) { return (h ^ v) * 16777619u; }
+static void dirty_win(const dsnap_t *s) { dirty_add(s->x - DIRTY_PAD, s->y - DIRTY_PAD, s->w + 2 * DIRTY_PAD, s->h + 2 * DIRTY_PAD); }
+static int in_title(const dsnap_t *s, int x, int y) { return s->on && x >= s->x && x < s->x + s->w && y >= s->y && y < s->y + TITLEBAR_H + 2; }
+
+static void dirty_collect(int mx, int my)
+{
+    static dsnap_t pw[MAX_WINDOWS + UW_MAX];
+    static unsigned prev_set, prev_cfg;
+    static int pmx, pmy, pbtn, ppop, pmodal;
+    dsnap_t cur[MAX_WINDOWS + UW_MAX];
+    unsigned set = 2166136261u, cfg = 2166136261u;
+    int minimized = 0;
+
+    for (int i = 0; i < MAX_WINDOWS + UW_MAX; i++) {
+        dsnap_t *c = &cur[i];
+        const char *t = "";
+        if (i < MAX_WINDOWS) {
+            gui_window_t *w = &windows[i];
+            c->on = (w->flags & WIN_VISIBLE) && !(w->flags & WIN_MINIMIZED);
+            c->x = w->x; c->y = w->y; c->w = w->w; c->h = w->h;
+            if (w->flags & WIN_VISIBLE) { if (w->flags & WIN_MINIMIZED) minimized = 1; t = w->title; }
+            set = dhash(set, w->flags);
+            set = dhash(set, win_zs[i]);
+        } else {
+            uw_t *u = &uw[i - MAX_WINDOWS];
+            c->on = u->used && !u->min;
+            c->x = u->x; c->y = u->y; c->w = u->w; c->h = u->h;
+            if (u->used) { if (u->min) minimized = 1; t = u->title; }
+            set = dhash(set, (unsigned)(u->used * 2 + u->min));
+            set = dhash(set, uw_zs[i - MAX_WINDOWS]);
+        }
+        c->title = 2166136261u;
+        for (; *t; t++) c->title = dhash(c->title, (unsigned char)*t);
+    }
+    set = dhash(set, (unsigned)active_window);
+    for (int i = 0; i < z_order_count; i++) set = dhash(set, (unsigned)z_order[i]);
+
+    cfg = dhash(cfg, (unsigned)g_theme_light);  cfg = dhash(cfg, (unsigned)g_show_desktop_icons);
+    cfg = dhash(cfg, (unsigned)g_dock_pos);     cfg = dhash(cfg, (unsigned)g_opacity_sim);
+    cfg = dhash(cfg, (unsigned)g_hidpi);        cfg = dhash(cfg, (unsigned)ui_is_zh());
+    cfg = dhash(cfg, (unsigned)SCREEN_W);      cfg = dhash(cfg, (unsigned)SCREEN_H);
+    for (const char *t = ui_tr("Settings"); *t; t++) cfg = dhash(cfg, (unsigned char)*t);   /* zh-CN <-> zh-TW */
+
+    int btn = mouse_left_button * 2 + mouse_right_button, moved = mx != pmx || my != pmy;
+    if (set != prev_set || cfg != prev_cfg || btn || pbtn || popup_menu || ppop || modal_on || pmodal) dirty_all();
+    if (moved) {
+        dirty_add(pmx - 2, pmy - 2, 20, 26);
+        dirty_add(mx - 2, my - 2, 20, 26);
+        /* hover highlights: menu bar, dock, desktop icons, chips */
+        if (mx < DESK_X || mx >= DESK_X + DESK_W || my < DESK_Y || my >= DESK_Y + DESK_H ||
+            pmx < DESK_X || pmx >= DESK_X + DESK_W || pmy < DESK_Y || pmy >= DESK_Y + DESK_H ||
+            g_show_desktop_icons || (minimized && (my >= DESK_Y + DESK_H - 40 || pmy >= DESK_Y + DESK_H - 40)))
+            dirty_all();
+    }
+
+    for (int i = 0; i < MAX_WINDOWS + UW_MAX; i++) {
+        dsnap_t *c = &cur[i], *p = &pw[i];
+        if (c->on != p->on || c->x != p->x || c->y != p->y || c->w != p->w || c->h != p->h) {
+            if (p->on) dirty_win(p);
+            if (c->on) dirty_win(c);
+        }
+        if (c->title != p->title) { if (c->on) dirty_win(c); dirty_add(0, 0, SCREEN_W, MENUBAR_H + 2); }
+        if (!c->on) continue;
+        if (moved && (in_title(c, mx, my) || in_title(c, pmx, pmy))) dirty_win(c);      /* title bar buttons */
+        if (i >= MAX_WINDOWS) {
+            if (g_uw_marked[i - MAX_WINDOWS]) dirty_win(c);
+        }                                   /* terminals record their changed rows in terminal_render() */
+    }
+    for (int i = 0; i < MAX_WINDOWS + UW_MAX; i++) pw[i] = cur[i];
+    for (int i = 0; i < UW_MAX; i++) g_uw_marked[i] = 0;
+    prev_set = set; prev_cfg = cfg;
+    pmx = mx; pmy = my; pbtn = btn; ppop = popup_menu; pmodal = modal_on;
+}
+
+/* before the flip: verify, count, and start the next frame's list */
+static void dirty_finish(void)
+{
+    g_dst.frames++;
+    if (dirty_is_full()) g_dst.full++;
+    g_dst.area_k += dirty_area() / 1000u;
+    g_dst.missed += vga_dirty_missed(dirty_covers);
+    dirty_reset(SCREEN_W, SCREEN_H);
+}
+
+void gui_dirty_stats(uint32_t *frames, uint32_t *full, uint32_t *area_k, uint32_t *missed)
+{
+    *frames = g_dst.frames; *full = g_dst.full; *area_k = g_dst.area_k; *missed = g_dst.missed;
+}
+void gui_dirty_stats_reset(void) { g_dst.frames = g_dst.full = g_dst.area_k = g_dst.missed = 0; }
+
 static void gui_draw_frame(int mx, int my)
 {
+    dirty_collect(mx, my);
     gui_draw_desktop();
     gui_draw_dock();
 
@@ -2417,6 +2564,7 @@ static void gui_draw_frame(int mx, int my)
     gui_draw_menubar();
     modal_draw();                          /* DAY43: modal window / its tab on top */
     gui_draw_cursor(mx, my);
+    dirty_finish();
     vga_flip();
 
     /* PRE-3: the frame is up to date — clear EVERY terminal's dirty flag.
@@ -2456,6 +2604,7 @@ void gui_refresh(void)
     /* Scroll wheel: poll accumulated delta and dispatch once per frame */
     int wheel = mouse_consume_wheel();
     if (wheel != 0) {
+        dirty_all();
         gui_handle_wheel(mx, my, wheel);
     }
 
@@ -2485,7 +2634,7 @@ void gui_modal_pump(void)
 {
     mouse_poll_drain();
     gui_poll_mouse();
-    if (uw_zn) { int wh = mouse_consume_wheel(); if (wh != 0) gui_uwin_wheel(wh); }   /* DAY78a */
+    if (uw_zn) { int wh = mouse_consume_wheel(); if (wh != 0) { dirty_all(); gui_uwin_wheel(wh); } }   /* DAY78a */
     gui2_tick();
     static uint32_t last_ms = 0;                 /* 模态（write 编辑器）循环同样限制在 ~60 帧/秒 */
     uint32_t now = clock_ms();
@@ -2533,6 +2682,8 @@ static void gui_toggle_program(const char *title, const char *cmd)
 /* ===== gui_handle_key ===== */
 void gui_handle_key(unsigned char key)
 {
+    /* DAY107: Enter runs a command (anything may change); keys to a non-terminal window change its content */
+    if (key == '\n' || key == '\r' || (active_window != WIN_TERMINAL && active_window < GUI_EXTRA_FIRST)) dirty_all();
     if (popup_menu) {
         popup_menu=0;
         g_terminal.redraw_needed=1;

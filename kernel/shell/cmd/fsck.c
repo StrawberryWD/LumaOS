@@ -184,10 +184,13 @@ void cmd_soak(terminal_t *t, int argc, char **argv)
 /* ---------------- gfxstat ---------------- */
 void cmd_gfxstat(terminal_t *t, int argc, char **argv)
 {
-    if (argc >= 2 && strcmp(argv[1], "reset") == 0) { vga_gfx_stats_reset(); terminal_puts(t, "gfxstat: counters reset\n", TERM_COL_INFO); return; }
+    if (argc >= 2 && strcmp(argv[1], "reset") == 0) { vga_gfx_stats_reset(); gui_dirty_stats_reset(); terminal_puts(t, "gfxstat: counters reset\n", TERM_COL_INFO); return; }
     uint32_t f, w, tot;
     vga_gfx_stats(&f, &w, &tot);
     uint32_t avg = f ? w / f : 0;
     uint32_t pct = tot ? (w * 100u) / tot : 0;
     tprintf(t, TERM_COL_DEFAULT, "gfxstat: %u frames, %u rows written (%u%% of %u full-screen rows), avg %u rows/frame\n", f, w, pct, tot, avg);
+    uint32_t df, dfull, dk, dm;                                                   /* DAY107 */
+    gui_dirty_stats(&df, &dfull, &dk, &dm);
+    tprintf(t, TERM_COL_DEFAULT, "dirty: %u frames, %u full, %uk pixels, %u missed\n", df, dfull, dk, dm);
 }
