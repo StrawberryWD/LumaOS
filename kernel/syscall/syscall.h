@@ -330,7 +330,7 @@ typedef struct { int32_t type, a, b, c, d; } luma_wevent_t;   /* d：MOUSE_DOWN 
 
 #define LUMA_DT_FILE 1
 #define LUMA_DT_DIR  2
-typedef struct { uint32_t size; uint32_t type; char name[32]; } luma_dirent_t;   /* name 与 vfs_node_t.name 一样长 */
+typedef struct { uint32_t size; uint32_t type; char name[56]; } luma_dirent_t;   /* name 与 vfs_node_t.name 一样长 */
 typedef struct { uint32_t size; uint32_t type; } luma_stat_t;    /* 每个程序的堆最大 8MB（也受页框池 8MB 总量限制）*/
 
 /* ---- 程序一侧的调用封装（内核自测、测试程序都用它）----

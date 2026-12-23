@@ -136,7 +136,7 @@ static char g_path[PMAX_E];                  /* "" = 卷列表 */
 static dirent_t *g_ents; static int g_n, g_sel, g_top;
 static char g_clip[PMAX_E];
 static int g_mode, g_action;
-static char g_in[32];
+static char g_in[56];
 static char g_msg[72];
 static unsigned g_sig;                                    /* 目录内容的“指纹”，轮询时用来发现外部改动 */
 
@@ -234,7 +234,7 @@ static void draw(void)
         const dirent_t *e = &g_ents[idx];
         int fg = WC_TEXT;
         if (idx == g_sel) { win_rect(4, y - 1, g_w - 8, ROWH, WC_HILITE); fg = WC_HILITE_TEXT; }
-        char nm[40];
+        char nm[60];
         snprintf(nm, sizeof nm, "%s%s", e->name, e->type == DT_DIR ? "/" : "");
         text_u(8, y + (ROWH - 10) / 2, fg, nm);
         if (e->type == DT_FILE) {
@@ -363,7 +363,7 @@ static void do_delete(void)
 {
     char p[PMAX_E];
     if (g_n == 0 || !g_path[0] || sel_path(p, sizeof p) != 0) return;
-    char nm[40]; strcpy(nm, g_ents[g_sel].name);
+    char nm[60]; strcpy(nm, g_ents[g_sel].name);
     if (fs_remove("explorer", p, 1, 0) != 0) { say("delete failed: %s", strerror(errno)); return; }
     load_sig(); ensure_visible(); say("deleted '%s'", nm);
 }
@@ -384,7 +384,10 @@ static void do_paste(void)
     char dst[PMAX_E];
     if (fs_join(dst, sizeof dst, g_path, fs_basename(g_clip)) != 0) { say("path too long%s", ""); return; }
     if (stat(dst, &st) == 0) {                       /* 同名：加 "_copy" */
-        char base[40]; snprintf(base, sizeof base, "%.24s_copy", fs_basename(g_clip));
+        char base[60]; const char *bn = fs_basename(g_clip);
+        int k = (int)strlen(bn); if (k > 50) k = 50;          /* DAY106: room for "_copy", cut between characters */
+        while (k > 0 && ((unsigned char)bn[k] & 0xC0) == 0x80) k--;
+        snprintf(base, sizeof base, "%.*s_copy", k, bn);
         if (fs_join(dst, sizeof dst, g_path, base) != 0 || stat(dst, &st) == 0) { say("name already used%s", ""); return; }
     }
     if (fs_copy_tree("explorer", g_clip, dst, 1) != 0) { say("paste failed: %s", strerror(errno)); return; }
@@ -447,7 +450,7 @@ static int gui_main(const char *start)
                 size_t l = strlen(g_in);
                 if (k == '\n' || k == '\r') { g_mode = M_BROWSE; if (g_action == A_MKDIR) do_mkdir(g_in); else do_rename(g_in); }
                 else if (k == KEY_ESC) { g_mode = M_BROWSE; g_msg[0] = 0; }
-                else if ((k == 8 || k == 127) && l) g_in[l - 1] = 0;
+                else if ((k == 8 || k == 127) && l) { do l--; while (l && ((unsigned char)g_in[l] & 0xC0) == 0x80); g_in[l] = 0; }   /* DAY106: whole character */
                 else if (k >= 32 && k < 127 && l < sizeof g_in - 1) { g_in[l] = (char)k; g_in[l + 1] = 0; }
             } else if (g_mode == M_CONFIRM) {
                 g_mode = M_BROWSE;

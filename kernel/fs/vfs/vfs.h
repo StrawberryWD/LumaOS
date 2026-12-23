@@ -166,7 +166,7 @@ typedef int (*vfs_close_fn)(struct file *file);
  * specific handle.
  */
 typedef struct vfs_node {
-    char                name[32];   /* entry name, NUL-terminated, WITHOUT a
+    char                name[56];   /* DAY106: LMFS_NAME_MAX (55) + NUL; entry name, NUL-terminated, WITHOUT a
                                         trailing '/' even for directories
                                         (e.g. "IDE0", not "IDE0/") —
                                         LumaOS's own namespace diagram

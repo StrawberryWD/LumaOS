@@ -14,7 +14,7 @@ static int by_name(const void *pa, const void *pb)
 
 static void print_entry(const dirent_t *d, int longfmt)
 {
-    char shown[40];
+    char shown[60];
     snprintf(shown, sizeof shown, "%s%s", d->name, d->type == DT_DIR ? "/" : "");
     if (longfmt) {
         printf("%c %8u  %s\n", d->type == DT_DIR ? 'd' : '-', d->size, shown);
