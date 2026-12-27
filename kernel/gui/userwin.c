@@ -275,6 +275,7 @@ int32_t userwin_draw(uint32_t udraw)
     luma_wdraw_t d;
     memcpy(&d, (const void *)(uintptr_t)udraw, sizeof d);
     d.text[sizeof d.text - 1] = 0;
+    if (d.op != WD_PRESENT) gui_uwin_mark(u->gid);      /* DAY107 */
     switch (d.op) {
     case WD_PRESENT: present(); proc_yield(); break;     /* DAY78a: 也让别的进程跑一会儿 */
     case WD_CLEAR:   fill(0, 0, u->cw, u->ch, d.a); break;

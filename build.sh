@@ -534,6 +534,7 @@ cc_compile kernel/syscall/fd.c          fd              # DAY74 fd table
 cc_compile kernel/syscall/fsops.c       fsops           # DAY75 readdir/stat/getcwd
 cc_compile kernel/syscall/envcall.c     envcall         # DAY77c getenv/setenv/unsetenv/envat
 cc_compile kernel/gui/userwin.c        userwin         # DAY77d user windows
+cc_compile kernel/gui/dirty.c          dirty           # DAY107 dirty rectangles
 cc_compile kernel/env/env.c             env             # DAY77c environment variables (PATH, $VAR)
 cc_compile kernel/syscall/stdin.c      stdin           # DAY77a fd 0
 cc_compile kernel/proc/proc.c           proc            # DAY77 fork/wait/进程表
@@ -654,7 +655,7 @@ $LD -m elf_i386 -Ttext "$KERNEL_BASE" -Tbss "$KERNEL_BSS" \
     "$BUILD/fat16_vfs.o" \
     "$BUILD/fat_vfs.o" \
     "$BUILD/fat32_vfs.o" \
-    "$BUILD/errno.o" "$BUILD/acpi.o" "$BUILD/clock.o" "$BUILD/sysinfo.o" "$BUILD/diskctl.o" "$BUILD/lmfs_mkfs.o" "$BUILD/install.o" "$BUILD/hdroot.o" "$BUILD/fd.o" "$BUILD/fsops.o" "$BUILD/envcall.o" "$BUILD/env.o" "$BUILD/userwin.o" "$BUILD/proc.o" "$BUILD/stdin.o" "$BUILD/fat_cache.o" "$BUILD/vfs_ops.o" \
+    "$BUILD/errno.o" "$BUILD/acpi.o" "$BUILD/clock.o" "$BUILD/sysinfo.o" "$BUILD/diskctl.o" "$BUILD/lmfs_mkfs.o" "$BUILD/install.o" "$BUILD/hdroot.o" "$BUILD/fd.o" "$BUILD/fsops.o" "$BUILD/envcall.o" "$BUILD/env.o" "$BUILD/userwin.o" "$BUILD/dirty.o" "$BUILD/proc.o" "$BUILD/stdin.o" "$BUILD/fat_cache.o" "$BUILD/vfs_ops.o" \
     "$BUILD/lmfs.o" \
     "$BUILD/lmfs_vfs.o" \
     "$BUILD/window1.o" "$BUILD/window2.o" \
