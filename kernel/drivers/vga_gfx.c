@@ -405,12 +405,19 @@ unsigned char vga_blend_color_exact(unsigned char under, unsigned char over, int
     return (unsigned char)phys;
 }
 
+/* DAY108: every primitive that writes the back buffer stays inside this rectangle (default: no limit) */
+static int cl_x0 = 0, cl_y0 = 0, cl_x1 = 32767, cl_y1 = 32767;
+void vga_set_clip(int x, int y, int w, int h) { cl_x0 = x < 0 ? 0 : x; cl_y0 = y < 0 ? 0 : y; cl_x1 = x + w; cl_y1 = y + h; }
+void vga_clear_clip(void) { cl_x0 = cl_y0 = 0; cl_x1 = cl_y1 = 32767; }
+#define CLIP_R (cl_x1 < VGA_WIDTH  ? cl_x1 : VGA_WIDTH)
+#define CLIP_B (cl_y1 < VGA_HEIGHT ? cl_y1 : VGA_HEIGHT)
+
 /* One scan line made of a repeating 4-pixel pattern (ordered dithering). */
 void vga_hline_pat4(int y, const unsigned char *pat)
 {
-    if (y < 0 || y >= VGA_HEIGHT) return;
+    if (y < cl_y0 || y >= CLIP_B) return;
     unsigned char *p = back_buffer + y * VGA_STRIDE;
-    for (int x = 0; x < VGA_WIDTH; x++) p[x] = pat[x & 3];
+    for (int x = cl_x0; x < CLIP_R; x++) p[x] = pat[x & 3];
 }
 
 int vga_gfx_blend_used(void) { return bl_n; }
@@ -441,10 +448,10 @@ void vga_set_palette(unsigned char index, unsigned char r,
  * buffer already holds in the rectangle. Pixel-exact translucency. */
 void vga_blend_rect(int x, int y, int w, int h, unsigned char over, int alpha)
 {
-    if (x < 0) { w += x; x = 0; }
-    if (y < 0) { h += y; y = 0; }
-    if (x + w > VGA_WIDTH)  w = VGA_WIDTH  - x;
-    if (y + h > VGA_HEIGHT) h = VGA_HEIGHT - y;
+    if (x < cl_x0) { w -= cl_x0 - x; x = cl_x0; }
+    if (y < cl_y0) { h -= cl_y0 - y; y = cl_y0; }
+    if (x + w > CLIP_R) w = CLIP_R - x;
+    if (y + h > CLIP_B) h = CLIP_B - y;
     if (w <= 0 || h <= 0) return;
     for (int row = 0; row < h; row++) {
         unsigned char *p = back_buffer + (y + row) * VGA_STRIDE + x;
@@ -638,6 +645,14 @@ uint32_t vga_dirty_missed(int (*covers)(int x, int y))
     return n;
 }
 
+/* DAY108: a hash of one back-buffer row, for `gfxstat check` */
+uint32_t vga_row_hash(int y)
+{
+    uint32_t h = 2166136261u;
+    for (int x = 0; x < VGA_WIDTH; x++) h = (h ^ back_buffer[y * VGA_STRIDE + x]) * 16777619u;
+    return h;
+}
+
 void vga_gfx_stats(uint32_t *frames, uint32_t *rows_written, uint32_t *rows_total)
 {
     if (frames) *frames = gfx_stats.frames;
@@ -649,6 +664,7 @@ void vga_gfx_stats_reset(void) { gfx_stats.frames = gfx_stats.rows_written = 0; 
 /* ===== vga_clear_screen ===== */
 void vga_clear_screen(unsigned char color)
 {
+    if (cl_x0 || cl_y0 || cl_x1 < VGA_WIDTH || cl_y1 < VGA_HEIGHT) { vga_draw_rect(0, 0, VGA_WIDTH, VGA_HEIGHT, color); return; }
     /* Fill all 4 bytes at once */
     uint32_t val = (uint32_t)color
                  | ((uint32_t)color << 8)
@@ -662,17 +678,17 @@ void vga_clear_screen(unsigned char color)
 /* ===== vga_put_pixel ===== */
 void vga_put_pixel(int x, int y, unsigned char color)
 {
-    if ((unsigned)x >= (unsigned)VGA_WIDTH || (unsigned)y >= (unsigned)VGA_HEIGHT) return;
+    if (x < cl_x0 || y < cl_y0 || x >= CLIP_R || y >= CLIP_B) return;
     back_buffer[y * VGA_STRIDE + x] = color;
 }
 
 /* DAY77d: 把一块 8bpp 位图（src，每行 stride 字节）整块拷进后备缓冲的 (x,y)，带裁剪。用户窗口的画布每帧靠它上屏。 */
 void vga_blit8(int x, int y, int w, int h, const unsigned char *src, int stride)
 {
-    if (x < 0) { src -= x; w += x; x = 0; }
-    if (y < 0) { src -= y * stride; h += y; y = 0; }
-    if (x + w > VGA_WIDTH)  w = VGA_WIDTH  - x;
-    if (y + h > VGA_HEIGHT) h = VGA_HEIGHT - y;
+    if (x < cl_x0) { src += cl_x0 - x; w -= cl_x0 - x; x = cl_x0; }
+    if (y < cl_y0) { src += (cl_y0 - y) * stride; h -= cl_y0 - y; y = cl_y0; }
+    if (x + w > CLIP_R) w = CLIP_R - x;
+    if (y + h > CLIP_B) h = CLIP_B - y;
     if (w <= 0 || h <= 0) return;
     for (int row = 0; row < h; row++) {
         unsigned char *d = back_buffer + (y + row) * VGA_STRIDE + x;
@@ -692,10 +708,10 @@ unsigned char vga_get_pixel(int x, int y)
 void vga_draw_rect(int x, int y, int w, int h, unsigned char color)
 {
     /* Clip */
-    if (x < 0) { w += x; x = 0; }
-    if (y < 0) { h += y; y = 0; }
-    if (x + w > VGA_WIDTH)  w = VGA_WIDTH  - x;
-    if (y + h > VGA_HEIGHT) h = VGA_HEIGHT - y;
+    if (x < cl_x0) { w -= cl_x0 - x; x = cl_x0; }
+    if (y < cl_y0) { h -= cl_y0 - y; y = cl_y0; }
+    if (x + w > CLIP_R) w = CLIP_R - x;
+    if (y + h > CLIP_B) h = CLIP_B - y;
     if (w <= 0 || h <= 0) return;
 
     for (int row = 0; row < h; row++) {
@@ -709,9 +725,9 @@ void vga_draw_rect(int x, int y, int w, int h, unsigned char color)
 /* ===== vga_draw_hline ===== */
 void vga_draw_hline(int x, int y, int len, unsigned char color)
 {
-    if ((unsigned)y >= (unsigned)VGA_HEIGHT) return;
-    if (x < 0) { len += x; x = 0; }
-    if (x + len > VGA_WIDTH) len = VGA_WIDTH - x;
+    if (y < cl_y0 || y >= CLIP_B) return;
+    if (x < cl_x0) { len -= cl_x0 - x; x = cl_x0; }
+    if (x + len > CLIP_R) len = CLIP_R - x;
     if (len <= 0) return;
     unsigned char *p = back_buffer + y * VGA_STRIDE + x;
     for (int i = 0; i < len; i++) p[i] = color;
@@ -720,9 +736,9 @@ void vga_draw_hline(int x, int y, int len, unsigned char color)
 /* ===== vga_draw_vline ===== */
 void vga_draw_vline(int x, int y, int len, unsigned char color)
 {
-    if ((unsigned)x >= (unsigned)VGA_WIDTH) return;
-    if (y < 0) { len += y; y = 0; }
-    if (y + len > VGA_HEIGHT) len = VGA_HEIGHT - y;
+    if (x < cl_x0 || x >= CLIP_R) return;
+    if (y < cl_y0) { len -= cl_y0 - y; y = cl_y0; }
+    if (y + len > CLIP_B) len = CLIP_B - y;
     if (len <= 0) return;
     for (int i = 0; i < len; i++)
         back_buffer[(y + i) * VGA_STRIDE + x] = color;

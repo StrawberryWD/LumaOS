@@ -184,6 +184,10 @@ void cmd_soak(terminal_t *t, int argc, char **argv)
 /* ---------------- gfxstat ---------------- */
 void cmd_gfxstat(terminal_t *t, int argc, char **argv)
 {
+    if (argc >= 2 && (strcmp(argv[1], "check") == 0 || strcmp(argv[1], "full") == 0 || strcmp(argv[1], "clip") == 0)) {   /* DAY108 */
+        gui_clip_set(strcmp(argv[1], "full") != 0, strcmp(argv[1], "check") == 0);
+        tprintf(t, TERM_COL_INFO, "gfxstat: redraw mode %s\n", argv[1]); return;
+    }
     if (argc >= 2 && strcmp(argv[1], "reset") == 0) { vga_gfx_stats_reset(); gui_dirty_stats_reset(); terminal_puts(t, "gfxstat: counters reset\n", TERM_COL_INFO); return; }
     uint32_t f, w, tot;
     vga_gfx_stats(&f, &w, &tot);
@@ -193,4 +197,6 @@ void cmd_gfxstat(terminal_t *t, int argc, char **argv)
     uint32_t df, dfull, dk, dm;                                                   /* DAY107 */
     gui_dirty_stats(&df, &dfull, &dk, &dm);
     tprintf(t, TERM_COL_DEFAULT, "dirty: %u frames, %u full, %uk pixels, %u missed\n", df, dfull, dk, dm);
+    uint32_t cp, cb; gui_clip_stats(&cp, &cb);
+    tprintf(t, TERM_COL_DEFAULT, "clip: %u partial frames, %u bad rows\n", cp, cb);
 }

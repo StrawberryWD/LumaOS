@@ -35,6 +35,8 @@
 - `vga_set_clip(rect)` / `vga_clear_clip()`，所有写后备缓冲的原语都遵守：`vga_put_pixel`、矩形填充、`vga_blit8`、字形绘制。直接写 `back_buffer` 的代码要先全部找出来。
 - 每个脏矩形：设置 clip，按原来的叠放顺序画一遍场景，跳过外框（含阴影）与 clip 不相交的对象。
 - 顺序不变，所以重叠窗口和半透明模拟的结果与整帧一致。
+- Day 108 实现：终端要遍历时才知道哪些行变了，所以先用空裁剪区跑一遍（只登记、不写像素），再逐矩形重画；时间和鼠标位置在一帧内锁定。
+- `gfxstat check` 在局部重画后再整帧画一次并逐行比对（bad rows）；`gfxstat full` 关闭局部重画，`gfxstat clip` 恢复。
 
 ## 局部上屏（Day 109）
 - `vga_flip_rects(const rect_t *, int n)`：x 向外对齐到 4 字节，只比较和复制矩形内的行段，并同步更新 `prev_frame`。

@@ -149,7 +149,9 @@
  * 提交给显卡最多每 16 ms 一次：鼠标快速滑动时多个位移合并成一帧，不再每个循环都重绘一遍整个桌面。 */
 #define GUI_BLINK_MS 530
 #define GUI_FRAME_MS 16
-int gui_blink_on(void) { return ((clock_ms() / GUI_BLINK_MS) & 1u) == 0; }
+/* DAY108: a frame is drawn in several passes, so time and pointer are latched for its duration */
+static int g_in_frame, g_fblink, g_fmx, g_fmy;
+int gui_blink_on(void) { return g_in_frame ? g_fblink : ((clock_ms() / GUI_BLINK_MS) & 1u) == 0; }
 
 extern int mouse_x, mouse_y, mouse_left_button, mouse_right_button;
 extern int mouse_consume_wheel(void);
@@ -839,7 +841,7 @@ static void popup_draw(int m)
     gui_draw_shadow_r(px, py, pw, ph, 6);
     gui_round_rect(px, py, pw, ph, 6, COL_PANEL_BORDER);              /* outline */
     gui_round_rect(px + 1, py + 1, pw - 2, ph - 2, 5, COL_POPUP_BG);  /* surface */
-    int hov = popup_item_at(m, mouse_x, mouse_y);
+    int hov = popup_item_at(m, g_fmx, g_fmy);
     int n; const mitem_t *it = menu_items(m, &n);
     int ry = py + 2;
     for (int i = 0; i < n; i++) {
@@ -960,7 +962,7 @@ void gui_draw_dock(void)
     else if (g_dock_pos == DOCK_RIGHT)  vga_draw_vline(dx, dy, dh, COL_PANEL_BORDER);
     else                                vga_draw_hline(dx, dy, dw, COL_PANEL_BORDER);
 
-    int hov = dock_hover_item(mouse_x, mouse_y);
+    int hov = dock_hover_item(g_fmx, g_fmy);
 
     for (int i = 0; i < DOCK_APPS; i++) {
         dock_item_t *d = &dock_items[i];
@@ -998,7 +1000,7 @@ static void gui_draw_dock_tooltip(void)
     static int shown, sx, sy, sw;                    /* DAY107: it can appear on a frame where nothing else changed */
     if (g_dock_pos == DOCK_HIDDEN) { shown = 0; return; }
     int dx, dy, dw, dh; dock_rect(&dx, &dy, &dw, &dh);
-    int hov = dock_hover_item(mouse_x, mouse_y);
+    int hov = dock_hover_item(g_fmx, g_fmy);
     if (hov >= 0) {
         dock_item_t *d = &dock_items[hov];
         int tw = gui_text_w(d->label) + (g_hidpi ? 16 : 12);
@@ -2108,7 +2110,7 @@ static void modal_draw(void)
     if (!modal_on) return;
     if (modal_min) {
         int cx, cy, cw, ch; modal_chip_rect(&cx, &cy, &cw, &ch);
-        int hot = (mouse_x >= cx && mouse_x < cx + cw && mouse_y >= cy && mouse_y < cy + ch);
+        int hot = (g_fmx >= cx && g_fmx < cx + cw && g_fmy >= cy && g_fmy < cy + ch);
         gui_draw_shadow_r(cx, cy, cw, ch, 8);
         gui_round_rect(cx, cy, cw, ch, 8, COL_PANEL_BORDER);
         gui_round_rect(cx + 1, cy + 1, cw - 2, ch - 2, 7, hot ? COL_MENU_HILITE : COL_POPUP_BG);
@@ -2406,7 +2408,7 @@ static void uw_draw_chips(void)                    /* 最小化的窗口：桌�
         uw_t *u = &uw[id];
         if (!uw_chip_shown(id)) continue;
         int cx, cy, cw, ch; uw_chip_rect(id, &cx, &cy, &cw, &ch);
-        int hot = (mouse_x >= cx && mouse_x < cx + cw && mouse_y >= cy && mouse_y < cy + ch);
+        int hot = (g_fmx >= cx && g_fmx < cx + cw && g_fmy >= cy && g_fmy < cy + ch);
         gui_draw_shadow_r(cx, cy, cw, ch, 8);
         gui_round_rect(cx, cy, cw, ch, 8, COL_PANEL_BORDER);
         gui_round_rect(cx + 1, cy + 1, cw - 2, ch - 2, 7, hot ? COL_MENU_HILITE : COL_POPUP_BG);
@@ -2454,7 +2456,7 @@ static void uw_refit(void)
  * Window state is compared in one place. Anything not understood marks the whole screen (doc/dirty-rect.md). */
 #define DIRTY_PAD 8                                   /* shadows reach a few px outside the window */
 typedef struct { int on, x, y, w, h; unsigned title; } dsnap_t;
-static struct { uint32_t frames, full, missed, area_k; } g_dst;
+static struct { uint32_t frames, full, missed, area_k, partial, bad_rows; } g_dst;
 static unsigned char g_uw_marked[UW_MAX];
 
 void gui_uwin_mark(int id) { if (id >= 0 && id < UW_MAX) g_uw_marked[id] = 1; }
@@ -2547,11 +2549,10 @@ void gui_dirty_stats(uint32_t *frames, uint32_t *full, uint32_t *area_k, uint32_
 {
     *frames = g_dst.frames; *full = g_dst.full; *area_k = g_dst.area_k; *missed = g_dst.missed;
 }
-void gui_dirty_stats_reset(void) { g_dst.frames = g_dst.full = g_dst.area_k = g_dst.missed = 0; }
+void gui_dirty_stats_reset(void) { g_dst.frames = g_dst.full = g_dst.area_k = g_dst.missed = g_dst.partial = g_dst.bad_rows = 0; }
 
-static void gui_draw_frame(int mx, int my)
+static void draw_scene(int mx, int my)
 {
-    dirty_collect(mx, my);
     gui_draw_desktop();
     gui_draw_dock();
 
@@ -2564,6 +2565,44 @@ static void gui_draw_frame(int mx, int my)
     gui_draw_menubar();
     modal_draw();                          /* DAY43: modal window / its tab on top */
     gui_draw_cursor(mx, my);
+}
+
+/* DAY108: redraw only the dirty rectangles. A terminal only knows which rows changed while it walks them, so a first
+ * pass with an empty clip records them without writing a pixel. */
+static int g_clip_on = 1, g_clip_check = 0;
+static void draw_partial(int mx, int my)
+{
+    if (g_clip_on && !dirty_is_full()) {
+        vga_set_clip(0, 0, 0, 0);
+        draw_scene(mx, my);
+    }
+    if (!g_clip_on || dirty_is_full()) { vga_clear_clip(); draw_scene(mx, my); return; }
+    int n = dirty_count();
+    for (int i = 0; i < n; i++) {
+        rect_t r = dirty_get(i);
+        vga_set_clip(r.x, r.y, r.w, r.h);
+        draw_scene(mx, my);
+    }
+    vga_clear_clip();
+    if (dirty_is_full() || dirty_count() != n) { draw_scene(mx, my); return; }   /* something was added late: draw all */
+    g_dst.partial++;
+    if (g_clip_check) {                              /* the partial result must equal a full redraw */
+        static uint32_t h[1080];
+        for (int y = 0; y < SCREEN_H && y < 1080; y++) h[y] = vga_row_hash(y);
+        draw_scene(mx, my);
+        for (int y = 0; y < SCREEN_H && y < 1080; y++) if (vga_row_hash(y) != h[y]) g_dst.bad_rows++;
+    }
+}
+
+void gui_clip_set(int on, int check) { g_clip_on = on; g_clip_check = check; dirty_all(); }
+void gui_clip_stats(uint32_t *partial, uint32_t *bad_rows) { *partial = g_dst.partial; *bad_rows = g_dst.bad_rows; }
+
+static void gui_draw_frame(int mx, int my)
+{
+    dirty_collect(mx, my);
+    g_fmx = mouse_x; g_fmy = mouse_y; g_fblink = ((clock_ms() / GUI_BLINK_MS) & 1u) == 0; g_in_frame = 1;
+    draw_partial(mx, my);
+    g_in_frame = 0;
     dirty_finish();
     vga_flip();
 
