@@ -49,3 +49,6 @@ int dirty_covers(int x, int y)
         if (x >= g_r[i].x && x < g_r[i].x + g_r[i].w && y >= g_r[i].y && y < g_r[i].y + g_r[i].h) return 1;
     return 0;
 }
+
+int dirty_count(void) { return g_full ? 0 : g_n; }
+rect_t dirty_get(int i) { return g_r[i]; }

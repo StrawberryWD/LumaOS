@@ -9,4 +9,6 @@ void dirty_all(void);
 int  dirty_is_full(void);
 int  dirty_covers(int x, int y);
 unsigned dirty_area(void);
+int  dirty_count(void);                          /* DAY108: 0 when full */
+rect_t dirty_get(int i);
 #endif

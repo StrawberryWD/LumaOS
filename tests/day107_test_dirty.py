@@ -46,6 +46,7 @@ for vga in ("std", "vmware"):
     g = Machine(None, "d107" + vga, gui=True, elf="build/kernel.elf", vga=vga, cdrom="lumaos-5.0.iso", hd=False)
     try:
         g.wait_for("Type 'help'", timeout=150); time.sleep(3)
+        g.line("gfxstat check", 1.0)      # DAY108: redraw fully after each partial frame, so `missed` still means something
         for name, cmds in (("idle and typing", ["echo one", "echo two"]),
                            ("program windows", ["version", "KEY q", "info", "KEY q", "explorer", "KEY ctrl-c"]),
                            ("theme and language", ["theme dark", "theme light", "lang zh-TW", "lang zh-CN", "ui en", "ui zh"]),

@@ -43,6 +43,9 @@ void vga_set_palette(unsigned char index, unsigned char r,
 void vga_clear_screen(unsigned char color);
 void vga_flip(void);
 /* DAY67: 每帧写进显存的行数统计（`gfxstat` 命令）。rows_total = frames * 屏幕高度。 */
+void vga_set_clip(int x, int y, int w, int h);       /* DAY108 */
+void vga_clear_clip(void);
+uint32_t vga_row_hash(int y);
 uint32_t vga_dirty_missed(int (*covers)(int x, int y));   /* DAY107 */
 void vga_gfx_stats(uint32_t *frames, uint32_t *rows_written, uint32_t *rows_total);
 void vga_gfx_stats_reset(void);
