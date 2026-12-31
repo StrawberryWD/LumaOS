@@ -602,6 +602,53 @@ static void svga_flip(void)
 /* ===== vga_flip ===== */
 /* BGA: copy back buffer -> LFB (800*450 = 360 000 bytes, 32 bits at a
  * time). SVGA: see svga_flip() above.                                  */
+/* DAY109: put only the given rectangles {x, y, w, h} on screen. Returns 0 when a full flip is required instead. */
+int vga_flip_rects(const int (*r)[4], int n)
+{
+    if (svga_force_full) return 0;
+    for (int i = 0; i < n; i++) {
+        int x0 = r[i][0] & ~3, x1 = (r[i][0] + r[i][2] + 3) & ~3, y0 = r[i][1], y1 = r[i][1] + r[i][3];
+        if (x0 < 0) x0 = 0;
+        if (x1 > VGA_STRIDE) x1 = VGA_STRIDE;
+        if (y0 < 0) y0 = 0;
+        if (y1 > VGA_HEIGHT) y1 = VGA_HEIGHT;
+        int top = -1, bot = -1;
+        for (int y = y0; y < y1; y++) {
+            const uint32_t *s32 = (const uint32_t *)(back_buffer + y * VGA_STRIDE + x0);
+            uint32_t       *p32 = (uint32_t *)(prev_frame + y * VGA_STRIDE + x0);
+            int dw = (x1 - x0) / 4, k = 0;
+            while (k < dw && s32[k] == p32[k]) k++;
+            if (k == dw) continue;
+            if (g_svga) {
+                uint32_t *dst = (uint32_t *)(svga_fb + (uint32_t)y * svga_pitch);
+                for (int x = x0; x < x1 && x < VGA_WIDTH; x++) dst[x] = pal32[back_buffer[y * VGA_STRIDE + x]];
+            } else {
+                uint32_t *dst = (uint32_t *)(vga_mem + y * VGA_STRIDE + x0);
+                for (k = 0; k < dw; k++) dst[k] = s32[k];
+            }
+            for (k = 0; k < dw; k++) p32[k] = s32[k];
+            if (top < 0) top = y;
+            bot = y;
+            gfx_stats.rows_written++;
+        }
+        if (g_svga && top >= 0)
+            vmsvga_update((uint32_t)x0, (uint32_t)top, (uint32_t)((x1 < VGA_WIDTH ? x1 : VGA_WIDTH) - x0), (uint32_t)(bot - top + 1));
+    }
+    gfx_stats.frames++;
+    if (g_svga && (++svga_flips & 63u) == 0) vmsvga_flush();   /* same periodic safety net as the full flip */
+    return 1;
+}
+
+/* DAY109: pixels where the screen copy differs from the back buffer (0 after a correct flip) */
+uint32_t vga_flip_bad(void)
+{
+    uint32_t n = 0;
+    for (int y = 0; y < VGA_HEIGHT; y++)
+        for (int x = 0; x < VGA_WIDTH; x++)
+            if (back_buffer[y * VGA_STRIDE + x] != prev_frame[y * VGA_STRIDE + x]) n++;
+    return n;
+}
+
 void vga_flip(void)
 {
     if (g_svga) { svga_flip(); return; }
