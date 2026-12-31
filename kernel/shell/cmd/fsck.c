@@ -188,6 +188,14 @@ void cmd_gfxstat(terminal_t *t, int argc, char **argv)
         gui_clip_set(strcmp(argv[1], "full") != 0, strcmp(argv[1], "check") == 0 ? 1 : strcmp(argv[1], "verify") == 0 ? 2 : 0);
         tprintf(t, TERM_COL_INFO, "gfxstat: redraw mode %s\n", argv[1]); return;
     }
+    if (argc >= 2 && strcmp(argv[1], "bench") == 0) {                             /* DAY110 */
+        static const char *const name[4] = { "full redraw   ", "pointer move  ", "terminal row  ", "12 small rects" };
+        uint32_t us[4];
+        gui_bench(100, us);
+        for (int i = 0; i < 4; i++)
+            tprintf(t, TERM_COL_DEFAULT, "bench %s %u us/frame, %u fps\n", name[i], us[i], us[i] ? 1000000u / us[i] : 0u);
+        return;
+    }
     if (argc >= 2 && strcmp(argv[1], "reset") == 0) { vga_gfx_stats_reset(); gui_dirty_stats_reset(); terminal_puts(t, "gfxstat: counters reset\n", TERM_COL_INFO); return; }
     uint32_t f, w, tot;
     vga_gfx_stats(&f, &w, &tot);
