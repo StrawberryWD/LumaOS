@@ -2580,6 +2580,11 @@ static void draw_partial(int mx, int my)
     }
     if (!g_clip_on || dirty_is_full()) { vga_clear_clip(); draw_scene(mx, my); return; }
     int n = dirty_count();
+    if (n > 4) {                       /* DAY111: each pass walks the whole scene, so many rectangles cost more than one full draw */
+        vga_clear_clip(); draw_scene(mx, my);
+        g_partial_flip = g_clip_check != 1;                    /* still flip by rectangles */
+        return;
+    }
     for (int i = 0; i < n; i++) {
         rect_t r = dirty_get(i);
         vga_set_clip(r.x, r.y, r.w, r.h);

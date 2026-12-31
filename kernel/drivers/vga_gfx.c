@@ -723,6 +723,22 @@ void vga_clear_screen(unsigned char color)
 }
 
 /* ===== vga_put_pixel ===== */
+/* DAY111: a 1-bit glyph (rows[i] bit 15 = leftmost). Clipped once per glyph, so a glyph outside the clip costs nothing. */
+void vga_blit_mono(int x, int y, const uint16_t *rows, int h, unsigned char color)
+{
+    if (x >= CLIP_R || y >= CLIP_B || x + 16 <= cl_x0 || y + h <= cl_y0) return;
+    unsigned mask = 0xFFFFu;
+    if (x < cl_x0)      mask &= 0xFFFFu >> (cl_x0 - x);
+    if (x + 16 > CLIP_R) mask &= (0xFFFFu << (x + 16 - CLIP_R)) & 0xFFFFu;
+    int r0 = y < cl_y0 ? cl_y0 - y : 0, r1 = y + h > CLIP_B ? CLIP_B - y : h;
+    for (int r = r0; r < r1; r++) {
+        unsigned v = rows[r] & mask;
+        if (!v) continue;
+        unsigned char *p = back_buffer + (y + r) * VGA_STRIDE + x;
+        for (int c = 0; v; c++, v = (v << 1) & 0xFFFFu) if (v & 0x8000u) p[c] = color;
+    }
+}
+
 void vga_put_pixel(int x, int y, unsigned char color)
 {
     if (x < cl_x0 || y < cl_y0 || x >= CLIP_R || y >= CLIP_B) return;
