@@ -45,6 +45,7 @@ void vga_flip(void);
 /* DAY67: 每帧写进显存的行数统计（`gfxstat` 命令）。rows_total = frames * 屏幕高度。 */
 int  vga_flip_rects(const int (*r)[4], int n);       /* DAY109 */
 uint32_t vga_flip_bad(void);
+void vga_blit_mono(int x, int y, const uint16_t *rows, int h, unsigned char color);   /* DAY111 */
 void vga_set_clip(int x, int y, int w, int h);       /* DAY108 */
 void vga_clear_clip(void);
 uint32_t vga_row_hash(int y);

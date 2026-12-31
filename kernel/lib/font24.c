@@ -255,6 +255,23 @@ int font24_draw_text_with(px_fn px, int x, int y, const char *utf8, unsigned cha
     return x - x0;
 }
 
+/* DAY111: glyph render cache for the 14 px font: (code point, charset) -> width + 16 ready-to-blit rows. Direct mapped. */
+#define RC_N 512
+typedef struct { uint32_t key; uint8_t set, w; uint16_t rows[16]; } rc_t;
+static rc_t g_rc[RC_N];
+static const rc_t *render14(uint32_t cp)
+{
+    rc_t *e = &g_rc[(cp ^ (cp >> 9)) & (RC_N - 1)];
+    if (e->key == cp + 1 && e->set == (uint8_t)g_set) return e;
+    g14_t g;
+    if (get14(cp, &g) != 0) return 0;                       /* missing glyphs are not cached: the caller draws the box */
+    for (int r = 0; r < 16; r++) e->rows[r] = (uint16_t)(((unsigned)g.bits[r * 2] << 8) | g.bits[r * 2 + 1]);
+    e->w = (uint8_t)g.w; e->set = (uint8_t)g_set; e->key = cp + 1;
+    return e;
+}
+extern void vga_put_pixel(int x, int y, unsigned char color);
+extern void vga_blit_mono(int x, int y, const uint16_t *rows, int h, unsigned char color);
+
 int font14_draw_text_with(px_fn px, int x, int y, const char *utf8, unsigned char color)
 {
     int x0 = x;
@@ -266,7 +283,9 @@ int font14_draw_text_with(px_fn px, int x, int y, const char *utf8, unsigned cha
             for (int j = 2; j <= 13; j++)   { px(x + 1, y + j, color); px(x + w - 3, y + j, color); }
             x += w; continue;
         }
-        for (int row = 0; row < 16; row++) {
+        const rc_t *e = px == vga_put_pixel ? render14(cp) : 0;              /* DAY111: screen = fast path */
+        if (e) vga_blit_mono(x, y, e->rows, 16, color);
+        else for (int row = 0; row < 16; row++) {
             unsigned v = ((unsigned)g.bits[row * 2] << 8) | g.bits[row * 2 + 1];
             if (!v) continue;
             for (int col = 0; col < 16; col++) if (v & (0x8000u >> col)) px(x + col, y + row, color);
@@ -281,6 +300,12 @@ int font14_draw_text_with(px_fn px, int x, int y, const char *utf8, unsigned cha
 #include "asc8x16.h"
 int font14_cell_char(px_fn px, int x, int y, uint32_t cp, unsigned char color)
 {
+    if (cp >= 32 && cp <= 126 && px == vga_put_pixel) {                        /* DAY111 */
+        uint16_t rows[16];
+        for (int r = 0; r < 16; r++) rows[r] = (uint16_t)((unsigned)asc8x16[cp - 32][r] << 8);
+        vga_blit_mono(x, y, rows, 16, color);
+        return 1;
+    }
     if (cp >= 32 && cp <= 126) {
         for (int row = 0; row < 16; row++) {
             unsigned v = asc8x16[cp - 32][row];
@@ -294,6 +319,8 @@ int font14_cell_char(px_fn px, int x, int y, uint32_t cp, unsigned char color)
         for (int j = 2; j <= 13; j++) { px(x + 1, y + j, color); px(x + 14, y + j, color); }
         return 2;
     }
+    const rc_t *e = px == vga_put_pixel ? render14(cp) : 0;
+    if (e) { vga_blit_mono(x, y, e->rows, 16, color); return 2; }
     for (int row = 0; row < 16; row++) {
         unsigned v = ((unsigned)g.bits[row * 2] << 8) | g.bits[row * 2 + 1];
         if (v) for (int col = 0; col < 16; col++) if (v & (0x8000u >> col)) px(x + col, y + row, color);
@@ -329,7 +356,7 @@ typedef struct { const uint8_t *key; uint8_t H, ow; uint8_t bits[24 * 3]; } gc_t
 static gc_t g_gc[GC_N];
 static unsigned g_gc_hit, g_gc_miss;
 
-void font24_cache_flush(void) { for (int i = 0; i < GC_N; i++) g_gc[i].key = 0; }
+void font24_cache_flush(void) { for (int i = 0; i < GC_N; i++) g_gc[i].key = 0; for (int i = 0; i < RC_N; i++) g_rc[i].key = 0; }
 void font24_cache_stats(unsigned *hits, unsigned *misses) { *hits = g_gc_hit; *misses = g_gc_miss; }
 static unsigned gc_slot(const uint8_t *src, int H)
 {

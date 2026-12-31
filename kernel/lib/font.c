@@ -246,19 +246,15 @@ const unsigned char *font_glyph(char c)
     return font_bitmap[(unsigned char)c - 32];
 }
 
+extern void vga_blit_mono(int x, int y, const uint16_t *rows, int h, unsigned char color);   /* DAY111 */
 void vga_draw_char(int x, int y, char c, unsigned char color)
 {
     const unsigned char *bitmap = font_glyph(c);
     if (!bitmap) return;
 
-    for (int row = 0; row < 8; row++) {
-        unsigned char byte = bitmap[row];
-        for (int col = 0; col < 8; col++) {
-            if (byte & (0x80 >> col)) {
-                vga_put_pixel(x + col, y + row, color);
-            }
-        }
-    }
+    uint16_t rows[8];                                        /* DAY111: blit the glyph in one go */
+    for (int row = 0; row < 8; row++) rows[row] = (uint16_t)((unsigned)bitmap[row] << 8);
+    vga_blit_mono(x, y, rows, 8, color);
 }
 
 /* === MODIFIED SECTION START ===
