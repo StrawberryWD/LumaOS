@@ -2456,7 +2456,7 @@ static void uw_refit(void)
  * Window state is compared in one place. Anything not understood marks the whole screen (doc/dirty-rect.md). */
 #define DIRTY_PAD 8                                   /* shadows reach a few px outside the window */
 typedef struct { int on, x, y, w, h; unsigned title; } dsnap_t;
-static struct { uint32_t frames, full, missed, area_k, partial, bad_rows; } g_dst;
+static struct { uint32_t frames, full, missed, area_k, partial, bad_rows, flip_bad; } g_dst;
 static unsigned char g_uw_marked[UW_MAX];
 
 void gui_uwin_mark(int id) { if (id >= 0 && id < UW_MAX) g_uw_marked[id] = 1; }
@@ -2549,7 +2549,7 @@ void gui_dirty_stats(uint32_t *frames, uint32_t *full, uint32_t *area_k, uint32_
 {
     *frames = g_dst.frames; *full = g_dst.full; *area_k = g_dst.area_k; *missed = g_dst.missed;
 }
-void gui_dirty_stats_reset(void) { g_dst.frames = g_dst.full = g_dst.area_k = g_dst.missed = g_dst.partial = g_dst.bad_rows = 0; }
+void gui_dirty_stats_reset(void) { g_dst.frames = g_dst.full = g_dst.area_k = g_dst.missed = g_dst.partial = g_dst.bad_rows = g_dst.flip_bad = 0; }
 
 static void draw_scene(int mx, int my)
 {
@@ -2569,7 +2569,8 @@ static void draw_scene(int mx, int my)
 
 /* DAY108: redraw only the dirty rectangles. A terminal only knows which rows changed while it walks them, so a first
  * pass with an empty clip records them without writing a pixel. */
-static int g_clip_on = 1, g_clip_check = 0;
+static int g_clip_on = 1, g_clip_check = 0;        /* check: 1 = redraw twice and compare, 2 = verify the partial flip */
+static int g_partial_flip;                         /* DAY109: this frame may be flipped by rectangles */
 static void draw_partial(int mx, int my)
 {
     if (g_clip_on && !dirty_is_full()) {
@@ -2586,7 +2587,8 @@ static void draw_partial(int mx, int my)
     vga_clear_clip();
     if (dirty_is_full() || dirty_count() != n) { draw_scene(mx, my); return; }   /* something was added late: draw all */
     g_dst.partial++;
-    if (g_clip_check) {                              /* the partial result must equal a full redraw */
+    g_partial_flip = g_clip_check != 1;
+    if (g_clip_check == 1) {                              /* the partial result must equal a full redraw */
         static uint32_t h[1080];
         for (int y = 0; y < SCREEN_H && y < 1080; y++) h[y] = vga_row_hash(y);
         draw_scene(mx, my);
@@ -2596,15 +2598,21 @@ static void draw_partial(int mx, int my)
 
 void gui_clip_set(int on, int check) { g_clip_on = on; g_clip_check = check; dirty_all(); }
 void gui_clip_stats(uint32_t *partial, uint32_t *bad_rows) { *partial = g_dst.partial; *bad_rows = g_dst.bad_rows; }
+uint32_t gui_flip_bad(void) { return g_dst.flip_bad; }
 
 static void gui_draw_frame(int mx, int my)
 {
     dirty_collect(mx, my);
     g_fmx = mouse_x; g_fmy = mouse_y; g_fblink = ((clock_ms() / GUI_BLINK_MS) & 1u) == 0; g_in_frame = 1;
+    g_partial_flip = 0;
     draw_partial(mx, my);
     g_in_frame = 0;
+    static int fr[DIRTY_MAX][4];
+    int nr = g_partial_flip ? dirty_count() : 0;
+    for (int i = 0; i < nr; i++) { rect_t r = dirty_get(i); fr[i][0] = r.x; fr[i][1] = r.y; fr[i][2] = r.w; fr[i][3] = r.h; }
     dirty_finish();
-    vga_flip();
+    if (!g_partial_flip || !vga_flip_rects((const int (*)[4])fr, nr)) vga_flip();
+    else if (g_clip_check == 2) g_dst.flip_bad += vga_flip_bad();
 
     /* PRE-3: the frame is up to date — clear EVERY terminal's dirty flag.
      * (terminal_render() only clears the one it draws; with the main
