@@ -2571,6 +2571,7 @@ static void draw_scene(int mx, int my)
  * pass with an empty clip records them without writing a pixel. */
 static int g_clip_on = 1, g_clip_check = 0;        /* check: 1 = redraw twice and compare, 2 = verify the partial flip */
 static int g_partial_flip;                         /* DAY109: this frame may be flipped by rectangles */
+static int g_bench;                                /* DAY110: 0 off, else the workload gui_bench() is timing */
 static void draw_partial(int mx, int my)
 {
     if (g_clip_on && !dirty_is_full()) {
@@ -2603,6 +2604,15 @@ uint32_t gui_flip_bad(void) { return g_dst.flip_bad; }
 static void gui_draw_frame(int mx, int my)
 {
     dirty_collect(mx, my);
+    if (g_bench) {                                 /* DAY110: replace what was collected by a fixed workload */
+        dirty_reset(SCREEN_W, SCREEN_H);
+        if (g_bench == 1) dirty_all();
+        else {
+            dirty_add(398, 298, 32, 26);                                                       /* 2: pointer move */
+            if (g_bench == 3) dirty_add(60, 200, SCREEN_W - 80, 16);                           /* 3: one terminal row */
+            if (g_bench == 4) for (int i = 0; i < 12; i++) dirty_add(80 + (i % 4) * 160, 60 + (i / 4) * 90, 24, 16);
+        }
+    }
     g_fmx = mouse_x; g_fmy = mouse_y; g_fblink = ((clock_ms() / GUI_BLINK_MS) & 1u) == 0; g_in_frame = 1;
     g_partial_flip = 0;
     draw_partial(mx, my);
@@ -2621,6 +2631,28 @@ static void gui_draw_frame(int mx, int my)
     g_terminal.redraw_needed = 0;
     for (int i = 0; i < MAX_WINDOWS - GUI_EXTRA_FIRST; i++)
         g_extra_term[i].redraw_needed = 0;
+}
+
+/* DAY110: time `frames` redraws of each workload (the pointer alternates, so every frame really changes pixels) */
+void gui_bench(int frames, uint32_t us[4])
+{
+    uint32_t per_us = clock_tsc_khz() / 1000u;
+    int on = g_clip_on, check = g_clip_check;
+    g_clip_on = 1; g_clip_check = 0;
+    for (int mode = 1; mode <= 4; mode++) {
+        uint32_t total = 0;
+        g_bench = mode;
+        for (int i = -1; i < frames; i++) {          /* frame -1 is a warm-up */
+            uint32_t a, b, hi;
+            __asm__ volatile ("rdtsc" : "=a"(a), "=d"(hi));
+            gui_draw_frame(400 + (i & 1) * 8, 300);
+            __asm__ volatile ("rdtsc" : "=a"(b), "=d"(hi));
+            if (i >= 0) total += (b - a) / (per_us ? per_us : 1u);
+        }
+        us[mode - 1] = total / (uint32_t)frames;
+    }
+    g_bench = 0; g_clip_on = on; g_clip_check = check;
+    dirty_all();
 }
 
 /* One poll of the mouse: dispatch to gui_handle_mouse() when anything changed.
