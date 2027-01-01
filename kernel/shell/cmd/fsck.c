@@ -23,6 +23,7 @@
 #include "../../fs/fat/fat_vfs.h"
 #include "../shell.h"
 #include "cmdfmt.h"
+#include "../../mm/pmm.h"      /* DAY112 */
 
 static void print_lmfs_report(terminal_t *t, const lmfs_fsck_report_t *r)
 {
@@ -208,4 +209,5 @@ void cmd_gfxstat(terminal_t *t, int argc, char **argv)
     uint32_t cp, cb; gui_clip_stats(&cp, &cb);
     tprintf(t, TERM_COL_DEFAULT, "clip: %u partial frames, %u bad rows\n", cp, cb);
     tprintf(t, TERM_COL_DEFAULT, "flip: %u bad pixels\n", gui_flip_bad());       /* DAY109 */
+    tprintf(t, TERM_COL_DEFAULT, "mem: %u free frames, %u program windows\n", pmm_free_count(), (unsigned)gui_uwin_count());   /* DAY112 */
 }

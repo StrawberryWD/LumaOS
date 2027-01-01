@@ -2605,6 +2605,7 @@ static void draw_partial(int mx, int my)
 void gui_clip_set(int on, int check) { g_clip_on = on; g_clip_check = check; dirty_all(); }
 void gui_clip_stats(uint32_t *partial, uint32_t *bad_rows) { *partial = g_dst.partial; *bad_rows = g_dst.bad_rows; }
 uint32_t gui_flip_bad(void) { return g_dst.flip_bad; }
+int gui_uwin_count(void) { int n = 0; for (int i = 0; i < UW_MAX; i++) n += uw[i].used != 0; return n; }   /* DAY112 */
 
 static void gui_draw_frame(int mx, int my)
 {
