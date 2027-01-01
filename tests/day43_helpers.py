@@ -213,6 +213,9 @@ class Machine:
         last = ""
         while time.time() - t0 < timeout:
             last = self.screen()
+            # Period 1: the boot banner follows the UI language; both forms mean "the shell is ready"
+            if marker == "Type 'help'" and "输入 help".encode("utf-8").decode("latin-1") in last:
+                return last
             if marker in last:
                 return last
             time.sleep(poll)

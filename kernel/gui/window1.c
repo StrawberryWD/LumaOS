@@ -1916,7 +1916,8 @@ void gui_init(void)
                     "Terminal", WIN_HAS_TERM);
     terminal_init(&g_terminal);
     terminal_puts(&g_terminal, "LumaOS 5.0\n", TERM_COL_INFO);
-    terminal_puts(&g_terminal, "Type 'help' for commands.\n", TERM_COL_DEFAULT);
+    terminal_puts(&g_terminal, !ui_is_zh() ? "Type 'help' for commands.\n"          /* Period 1 */
+                  : !strcmp(font24_charset(), "zh-TW") ? "輸入 help 檢視指令。\n" : "输入 help 查看命令。\n", TERM_COL_DEFAULT);
     terminal_newline(&g_terminal);
 
     /* Window 1: Info — initialised by window2, starts hidden */

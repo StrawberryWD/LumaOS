@@ -161,6 +161,7 @@ int sysinfo_text(int what, char *buf, size_t size)
     case SYSINFO_VERSION: gen_version(&o); break;
     case SYSINFO_INFO:    gen_info(&o);    break;
     case SYSINFO_HELP:    gen_help(&o);    break;
+    case 3: put(&o, L("en", "zh-CN", "zh-TW")); break;      /* Period 1: the UI language, for user programs (uilang.h) */
     default: return -1;
     }
     return (int)o.n;
