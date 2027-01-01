@@ -295,6 +295,7 @@ void gui_dirty_stats(uint32_t *frames, uint32_t *full, uint32_t *area_k, uint32_
 void gui_dirty_stats_reset(void);
 void gui_clip_set(int on, int check);        /* DAY108: gfxstat clip on|off|check */
 void gui_bench(int frames, uint32_t us[4]);   /* DAY110 */
+int  gui_uwin_count(void);                    /* DAY112 */
 uint32_t gui_flip_bad(void);                  /* DAY109 */
 void gui_clip_stats(uint32_t *partial, uint32_t *bad_rows);
 int  gui_uwin_focus(void);                   /* 键盘焦点所在的用户窗口，没有 -1 */
