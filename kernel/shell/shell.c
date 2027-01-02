@@ -51,18 +51,6 @@ void shell_init(void) {
      * since Day 18-FOLLOWUP/Day 25) and the small bare-filename
      * fallback this command adds on top of fat_create_file()'s own
      * stricter syntax. */
-    /* DAY25: "实现 fat_write(file, buf, size)... write test.txt... 支持
-     * cd 命令... 支持 show test.txt 而不是 show IDE2/text.txt." See each
-     * command's own .c file header comment for the full contract:
-     * cmd_write.c (interactive multi-line editor, Ctrl+S to save,
-     * overwrite-confirmation prompt — DAY27 update: skipped entirely
-     * for an already-empty file), cmd_read.c (this day's `read` —
-     * `show`'s own logic plus the bare-filename fallback `create`
-     * established), cmd_cd.c (switches vfs_root between mounted
-     * volumes — this project has no subdirectory tree yet, see that
-     * file's own header comment for why "cd between mounts" is exactly
-     * what "当前工作目录" can mean at this point in the roadmap). */
-    shell_register("write",    "Write a file's contents (via VFS)", cmd_write );
     shell_register("cd",       "Change directory (cd <path>, cd .., cd -, cd)", cmd_cd    );
     shell_register("set",      "Show/set environment variables (set NAME=VALUE)", cmd_set);   /* DAY77c */
     shell_register("unset",    "Remove environment variables",      cmd_unset );   /* DAY77c */
@@ -269,6 +257,8 @@ void shell_exec(terminal_t *t, const char *cmdline_in) {
         while (*a==' ' || *a=='\t') a++;
         g_cur_args = a;
     }
+    /* Period 1: the built-in `write` editor is gone; `write <file>` opens Textpad */
+    if (strcmp(argv_p[0], "write") == 0) argv_p[0] = "textpad";
     for (int i = 0; i < cmd_count; i++) {
         if (strcmp(argv_p[0], cmd_table[i].name)==0) {
             cmd_table[i].fn(t, argc, argv_p);

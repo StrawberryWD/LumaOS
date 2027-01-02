@@ -86,7 +86,6 @@ static const struct { const char *name, *sc, *tc; } cmd_zh[] = {
     { "color",      "更改文字颜色 (0-15)",                   "更改文字顏色 (0-15)" },
     { "shutdown",   "关机",                                  "關機" },
     { "reboot",     "重启",                                  "重新啟動" },
-    { "write",      "写入文件内容（经 VFS）",                "寫入檔案內容（經 VFS）" },
     { "cd",         "切换目录 (cd <路径>, cd .., cd -, cd)", "切換目錄 (cd <路徑>, cd .., cd -, cd)" },
     { "set",        "显示/设置环境变量 (set NAME=VALUE)",    "顯示/設定環境變數 (set NAME=VALUE)" },
     { "unset",      "删除环境变量",                          "刪除環境變數" },

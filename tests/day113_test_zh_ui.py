@@ -23,6 +23,11 @@ try:
         g.line("clear", 1.0); g.line("cat zh.txt", 2.5); s = text(g)
         check("saved file keeps the Chinese text; backspace removed one whole character",
               "欢X使用 LumaOS" in s and "运行示例程序" in s and "?" not in s.split("cat zh.txt")[-1], s[-700:])
+        # the old `write` editor is gone: `write` opens Textpad, and reopening a file keeps its content
+        g.line("write n.txt", 3.5); g.type("hello"); time.sleep(0.8); g.key("ctrl-s"); time.sleep(1.2); g.key("ctrl-c"); time.sleep(1.5)
+        g.line("write n.txt", 3.5); g.png("build-text/d113_write.png"); g.key("ctrl-c"); time.sleep(1.5)
+        g.line("clear", 1.0); g.line("cat n.txt", 2.5)
+        check("`write` creates and saves through Textpad; reopening does not overwrite", "hello" in text(g), text(g)[-400:])
         g.line("explorer", 3.5); g.png("build-text/d113_explorer.png"); g.key("ctrl-c"); time.sleep(1.5)
         g.line("setup", 5.0); g.png("build-text/d113_setup1.png")
     finally:

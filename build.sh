@@ -583,7 +583,6 @@ cc_compile kernel/shell/cmd/reboot.c     cmd_reboot
 #   been removed). cmd_cd (kernel/shell/cmd/cd.c) switches vfs_root
 #   between mounted volumes. Same include-path needs as cmd_create.c
 #   above.
-cc_compile kernel/shell/cmd/write.c      cmd_write
 cc_compile kernel/shell/cmd/cd.c         cmd_cd
 
 # ---- Shell / DAY26 ----
@@ -664,7 +663,7 @@ $LD -m elf_i386 -Ttext "$KERNEL_BASE" -Tbss "$KERNEL_BSS" \
     "$BUILD/cmd_color.o" \
     "$BUILD/cmd_shutdown.o" "$BUILD/cmd_reboot.o" \
     \
-    "$BUILD/cmd_write.o" "$BUILD/cmd_cd.o" \
+    "$BUILD/cmd_cd.o" \
     "$BUILD/cmd_term.o" \
     "$BUILD/elf.o" "$BUILD/cmd_elfinfo.o" \
     "$BUILD/elf_loader.o" "$BUILD/cmd_elfload.o" "$BUILD/cmd_elfmap.o" \

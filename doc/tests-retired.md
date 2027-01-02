@@ -15,3 +15,4 @@ day72's cursor-blink check needs a terminal window opened first (dock → Termin
 
 Also fixed while running the regression: day79's clean-build test deletes `build-text/` (now recreated by `tests/run_all.py`), and `fstress` re-counts the
 free blocks/inodes from the bitmaps before it takes its baseline.
+| The built-in `write` editor was removed (Day 113-119 Period 1); `write` now opens Textpad | day25_test_write, day25_test_write_extra | day113_test_zh_ui (Textpad open / edit / save), day77f |
