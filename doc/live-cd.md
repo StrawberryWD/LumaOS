@@ -1,21 +1,21 @@
-# LumaOS live CD (Day 59-63)
+# LumaOS live CD（Day 59-63）
 
 ```
-BIOS ──El Torito No-Emulation──▶ cdboot.bin (0x7C00, 2048 B)         Day 59
-        │  reads KERNEL.BIN by the Boot Info Table (LBA/len), 16 sectors per INT 13h AH=42h
+BIOS ──El Torito 无仿真──▶ cdboot.bin（0x7C00，2048 B）                       Day 59
+        │  按 Boot Info Table（LBA/长度）读取 KERNEL.BIN，每次 INT 13h AH=42h 读 16 扇区
         ▼
-     kernel @0x10000  ◀── boot info @0x600: "LBI1", drive, media=1, kernel/LMFS LBA+len, ISO sectors
-        │  kmain: boot_is_cd() → skip the hard-disk self-tests                                  Day 61
+     内核 @0x10000  ◀── 启动信息 @0x600："LBI1"、驱动器号、media=1、内核和 LMFS 的 LBA+长度、ISO 扇区数
+        │  kmain：boot_is_cd() → 跳过硬盘自检                                  Day 61
         ▼
-     live_init():                                                                               Day 62/63
-        ATAPI IDENTIFY PACKET on 4 IDE positions → the drive whose LBA 16 PVD matches the boot info
-        ISO 9660 mount  → CD0  (read only)   → FONTS/SYS8X8.FNT, ETC/LUMAOS.CFG
-        BOOT/LMFS.IMG   → RAM 0x600000 (ramdisk) → LMFS mount → RAM0 (writable, current root)
-        GUI up → live_apply_config(): resolution, theme, desktop icons
+     live_init()：                                                              Day 62/63
+        在 4 个 IDE 位置做 ATAPI IDENTIFY PACKET → 找到 LBA 16 的 PVD 与启动信息相符的光驱
+        挂载 ISO 9660  → CD0（只读）      → FONTS/SYS8X8.FNT、ETC/LUMAOS.CFG
+        BOOT/LMFS.IMG  → 内存 0x600000（内存盘）→ 挂载 LMFS → RAM0（可写，当前根目录）
+        启动图形界面 → live_apply_config()：分辨率、主题、桌面图标
 ```
 
-ISO layout (tools/mkiso.py, built by build.sh): `BOOT/CDBOOT.BIN`, `BOOT/KERNEL.BIN`, `BOOT/LMFS.IMG`,
-`FONTS/SYS8X8.FNT`, `ETC/LUMAOS.CFG`.
+ISO 布局（`tools/mkiso.py`，由 `build.sh` 生成）：`BOOT/CDBOOT.BIN`、`BOOT/KERNEL.BIN`、`BOOT/LMFS.IMG`、
+`FONTS/SYS8X8.FNT`、`ETC/LUMAOS.CFG`。
 
-Run it: `qemu-system-i386 -cdrom lumaos-5.0.iso -boot d` (no hard disk needed). Shell: `mounts`, `cdinfo`,
-`config`, `font`, `ls CD0/ETC`, `read CD0/ETC/LUMAOS.CFG`, `run hello.sw`.
+运行：`qemu-system-i386 -cdrom lumaos-5.0.iso -boot d`（不需要硬盘）。可用命令：`mounts`、`cdinfo`、
+`config`、`font`、`ls CD0/ETC`、`read CD0/ETC/LUMAOS.CFG`、`run hello.sw`。

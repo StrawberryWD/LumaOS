@@ -154,6 +154,7 @@
 #include "../../fs/lmfs/lmfs_vfs.h"   /* DAY43: LMFS open/create/write/delete */
 #include "../../lib/string.h"
 #include "../shell.h"
+#include "../../lib/font24.h"     /* Period 1: font24_charset() */
 
 /* WRITE_MAX_LINES / WRITE_MAX_LINE_LEN — see this file's header
  * comment's "SCOPE LIMITS" paragraph. WRITE_MAX_LINES=20 is chosen so
@@ -286,6 +287,17 @@ static int         wg_confirm;      /* 1 = show the overwrite Y/N dialog */
 #define WG_CW  420
 #define WG_CH  (TITLEBAR_H + 4 + 76)
 
+/* Period 1: the editor window in the UI language (ASCII keeps the 8x8 font, so English is unchanged) */
+int ui_is_zh(void);
+static const char *wr(const char *en, const char *sc, const char *tc)
+{
+    return !ui_is_zh() ? en : !strcmp(font24_charset(), "zh-TW") ? tc : sc;
+}
+static void wr_text(int x, int y, const char *s, unsigned char col)
+{
+    if (ui_is_zh()) gui_ui_text(x, y, s, col); else vga_draw_string(x, y, (char *)s, col);
+}
+
 /* Client-area painter for the editor and the Y/N dialog. (cx,cy,cw,ch) is
  * the client rectangle in screen coordinates, so it follows the window when
  * it is dragged or maximized. */
@@ -293,9 +305,9 @@ static void write_gui_draw(int cx, int cy, int cw, int ch)
 {
     (void)cw;
     if (wg_confirm) {
-        vga_draw_string(cx + 16, cy + 10, "! FILE ALREADY EXISTS", COL_LRED);
-        vga_draw_string(cx + 16, cy + 24, "! DO YOU WANT TO COVER THE FILE?", COL_LRED);
-        vga_draw_string(cx + 16, cy + 46, " - Y/N -", COL_TEXT_PRIMARY);
+        wr_text(cx + 16, cy + 10, wr("! FILE ALREADY EXISTS", "！文件已存在", "！檔案已存在"), COL_LRED);
+        wr_text(cx + 16, cy + 26, wr("! DO YOU WANT TO COVER THE FILE?", "！要覆盖这个文件吗？", "！要覆寫這個檔案嗎？"), COL_LRED);
+        wr_text(cx + 16, cy + 46, wr(" - Y/N -", "按 Y 覆盖，按 N 取消", "按 Y 覆寫，按 N 取消"), COL_TEXT_PRIMARY);
         return;
     }
 
@@ -313,9 +325,10 @@ static void write_gui_draw(int cx, int cy, int cw, int ch)
         vga_draw_rect(cx + 32 + wg_col * 8, cy + 3 + wg_row * 9, 2, 8, COL_LRED);
 
     vga_draw_hline(cx, cy + ch - 14, cw, COL_WIN_BORDER);
-    vga_draw_string(cx + 4, cy + ch - 11,
-                    "Ctrl+S save   Esc cancel   arrows/Backspace/Del edit",
-                    COL_TEXT_SECONDARY);
+    wr_text(cx + 4, cy + ch - 11,
+            wr("Ctrl+S save   Esc cancel   arrows/Backspace/Del edit",
+               "Ctrl+S 保存   Esc 取消   方向键/退格/Del 编辑",
+               "Ctrl+S 儲存   Esc 取消   方向鍵/退格/Del 編輯"), COL_TEXT_SECONDARY);
 }
 
 /* write_read_y_n(t)
@@ -532,8 +545,9 @@ void cmd_write(terminal_t *t, int argc, char **argv)
                 /* DAY43 PRE②: the terminal_t above is not drawn until we
                  * return, so ask in a modal dialog the GUI loop paints. */
                 wg_name = path; wg_confirm = 1;
-                char ctitle[80] = "write: ";
-                { int n = 7; const char *f = path; while (*f && n < 70) ctitle[n++] = *f++; ctitle[n] = 0; }
+                char ctitle[80];
+                strcpy(ctitle, wr("write: ", "写入：", "寫入："));
+                { int n = (int)strlen(ctitle); const char *f = path; while (*f && n < 70) ctitle[n++] = *f++; ctitle[n] = 0; }
                 gui_modal_open(ctitle, WG_CW, WG_CH, write_gui_draw);
                 yes = write_read_y_n();
                 gui_modal_close();
@@ -630,8 +644,9 @@ void cmd_write(terminal_t *t, int argc, char **argv)
      * leave the cursor on. */
     int start_y = 0;
     if (g_gui_mode) {
-        char etitle[80] = "write - ";
-        { int n = 8; const char *f = path; while (*f && n < 70) etitle[n++] = *f++; etitle[n] = 0; }
+        char etitle[80];
+        strcpy(etitle, wr("write - ", "编辑 - ", "編輯 - "));
+        { int n = (int)strlen(etitle); const char *f = path; while (*f && n < 70) etitle[n++] = *f++; etitle[n] = 0; }
         wg_confirm = 0;
         gui_modal_open(etitle, WG_W, WG_H, write_gui_draw);   /* PRE-4: draggable window */
     } else {
