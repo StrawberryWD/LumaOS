@@ -18,6 +18,7 @@
  * 路径超过内核的 159 字符上限或层数超过 8 的分支会写 "[...]" 而不是崩。
  * 为什么不是“带键盘操作的交互式”：LumaOS 的 stdin 还不能读（没有键盘输入的系统调用），以后补上再升级。 */
 #include "../include/luma.h"
+#include "../include/uilang.h"
 
 #define MAX_DEPTH 8
 static unsigned n_dirs, n_files, total_bytes;
@@ -140,12 +141,7 @@ static char g_in[56];
 static char g_msg[72];
 static unsigned g_sig;                                    /* 目录内容的“指纹”，轮询时用来发现外部改动 */
 
-static int has_high(const char *s) { for (; *s; s++) if ((unsigned char)*s >= 0x80) return 1; return 0; }
-/* DAY105: non-ASCII text (Chinese names) uses the 14 px UTF-8 font; y is the top of the 8x8 text it replaces */
-static void text_u(int x, int y, int color, const char *s)
-{
-    if (!has_high(s) || win_text14(x, y - 4, color, s) < 0) win_text(x, y, color, s);
-}
+#define text_u ui_text
 static int rows_visible(void) { int r = (g_h - LIST_Y - 16) / ROWH; return r < 1 ? 1 : r; }
 
 static void load(void)
@@ -217,12 +213,14 @@ static void draw(void)
     win_clear(WC_WIN_BODY);
     for (int i = 0; i < NBTN; i++) {
         win_frame(g_btn[i].x, BTN_Y, g_btn[i].w, BTN_H, WC_PANEL_BORDER);
-        win_text(g_btn[i].x + (g_btn[i].w - (int)strlen(g_btn[i].label) * 8) / 2, BTN_Y + 3, WC_TEXT, g_btn[i].label);
+        static const char *const sc[6] = { "向上", "新建", "改名", "删除", "复制", "粘贴" }, *const tc[6] = { "向上", "新增", "改名", "刪除", "複製", "貼上" };
+        const char *l = tr(g_btn[i].label, sc[i], tc[i]);
+        ui_text(g_btn[i].x + (g_btn[i].w - text_units(l) * 8) / 2, BTN_Y + 3, WC_TEXT, l);
     }
     win_rect(4, 22, g_w - 8, 14, WC_POPUP_BG);
     win_frame(4, 22, g_w - 8, 14, WC_PANEL_BORDER);
     char pb[PMAX_E + 8];
-    snprintf(pb, sizeof pb, "%s", g_path[0] ? g_path : "(volumes)");
+    snprintf(pb, sizeof pb, "%s", g_path[0] ? g_path : tr("(volumes)", "（所有磁盘）", "（所有磁碟）"));
     int maxc = (g_w - 16) / 8;
     int pl = (int)strlen(pb);
     const char *shown = pl > maxc ? pb + (pl - maxc) : pb;
@@ -242,13 +240,13 @@ static void draw(void)
             win_text(g_w - 12 - (int)strlen(sz) * 8, y + (ROWH - 10) / 2, fg, sz);
         }
     }
-    if (g_n == 0) win_text(8, LIST_Y + 1, WC_TEXT2, "(empty)");
+    if (g_n == 0) ui_text(8, LIST_Y + 1, WC_TEXT2, tr("(empty)", "（空）", "（空）"));
     win_rect(0, g_h - 14, g_w, 14, WC_POPUP_BG);
     char st[96];
-    if (g_mode == M_INPUT) snprintf(st, sizeof st, "%s: %s_", g_action == A_MKDIR ? "New folder" : "Rename to", g_in);
-    else if (g_mode == M_CONFIRM) snprintf(st, sizeof st, "Delete '%s'? (y/n)", g_n ? g_ents[g_sel].name : "");
+    if (g_mode == M_INPUT) snprintf(st, sizeof st, "%s: %s_", g_action == A_MKDIR ? tr("New folder", "新建文件夹", "新增資料夾") : tr("Rename to", "改名为", "改名為"), g_in);
+    else if (g_mode == M_CONFIRM) snprintf(st, sizeof st, tr("Delete '%s'? (y/n)", "删除“%s”？(y/n)", "刪除「%s」？(y/n)"), g_n ? g_ents[g_sel].name : "");
     else if (g_msg[0]) snprintf(st, sizeof st, "%s", g_msg);
-    else snprintf(st, sizeof st, "%d items%s", g_n, g_clip[0] ? "  [clipboard]" : "");
+    else snprintf(st, sizeof st, tr("%d items%s", "%d 项%s", "%d 個項目%s"), g_n, g_clip[0] ? tr("  [clipboard]", "  [剪贴板]", "  [剪貼簿]") : "");
     text_u(4, g_h - 11, WC_TEXT, st);
     win_present();
 }
@@ -294,8 +292,8 @@ static int launch(const char *prog, const char *arg)
         execv(prog, av);
         exit(127);
     }
-    if (pid < 0) say("cannot start: %s", strerror(errno));
-    else { g_children++; say("started '%s'", fs_basename(prog)); }
+    if (pid < 0) say(tr("cannot start: %s", "无法启动：%s", "無法啟動：%s"), strerror(errno));
+    else { g_children++; say(tr("started '%s'", "已启动 %s", "已啟動 %s"), fs_basename(prog)); }
     return 0;
 }
 
@@ -305,8 +303,8 @@ static int reap_children(void)
     int changed = 0, st = 0, pid;
     while (g_children > 0 && (pid = wait_nohang(&st)) > 0) {
         g_children--; changed = 1;
-        if (WIFEXITED(st) && WEXITSTATUS(st) == 127) say("cannot run the program%s", "");
-        else say("program finished%s", "");
+        if (WIFEXITED(st) && WEXITSTATUS(st) == 127) say(tr("cannot run the program%s", "无法运行该程序%s", "無法執行該程式%s"), "");
+        else say(tr("program finished%s", "程序已结束%s", "程式已結束%s"), "");
     }
     return changed;
 }
@@ -316,7 +314,7 @@ static int open_sel(void)
     if (g_n == 0) return 0;
     const dirent_t *e = &g_ents[g_sel];
     char p[PMAX_E];
-    if (sel_path(p, sizeof p) != 0) { say("path too long%s", ""); return 0; }
+    if (sel_path(p, sizeof p) != 0) { say(tr("path too long%s", "路径太长%s", "路徑太長%s"), ""); return 0; }
     if (e->type == DT_DIR) {
         strcpy(g_path, p); g_sel = g_top = 0; g_msg[0] = 0; load_sig();
         return 0;
@@ -324,7 +322,7 @@ static int open_sel(void)
     size_t l = strlen(e->name);
     if (l > 3 && strcmp(e->name + l - 3, ".sw") == 0) return launch(p, NULL);
     char tp[PMAX_E];
-    if (!find_prog("textpad.sw", tp, sizeof tp)) { say("textpad.sw not found in PATH%s", ""); return 0; }
+    if (!find_prog("textpad.sw", tp, sizeof tp)) { say(tr("textpad.sw not found in PATH%s", "找不到文本编辑器%s", "找不到文字編輯器%s"), ""); return 0; }
     int r = launch(tp, p);
     if (r == 0) { load_sig(); ensure_visible(); }              /* 编辑器可能改了文件（大小变了） */
     return r;
@@ -333,30 +331,30 @@ static int open_sel(void)
 static void do_mkdir(const char *name)
 {
     char p[PMAX_E];
-    if (!g_path[0]) { say("cannot create a folder here%s", ""); return; }
-    if (!name[0] || strchr(name, '/')) { say("invalid name%s", ""); return; }
-    if (fs_join(p, sizeof p, g_path, name) != 0 || mkdir(p) != 0) { say("mkdir failed: %s", strerror(errno)); return; }
+    if (!g_path[0]) { say(tr("cannot create a folder here%s", "这里不能新建文件夹%s", "這裡不能新增資料夾%s"), ""); return; }
+    if (!name[0] || strchr(name, '/')) { say(tr("invalid name%s", "名称无效%s", "名稱無效%s"), ""); return; }
+    if (fs_join(p, sizeof p, g_path, name) != 0 || mkdir(p) != 0) { say(tr("mkdir failed: %s", "新建失败：%s", "新增失敗：%s"), strerror(errno)); return; }
     load_sig();
     for (int i = 0; i < g_n; i++) if (strcmp(g_ents[i].name, name) == 0) g_sel = i;
-    ensure_visible(); say("created '%s'", name);
+    ensure_visible(); say(tr("created '%s'", "已创建 %s", "已建立 %s"), name);
 }
 
 static void do_rename(const char *name)
 {
     char src[PMAX_E], dst[PMAX_E];
-    if (g_n == 0 || !g_path[0]) { say("nothing to rename%s", ""); return; }
-    if (!name[0] || strchr(name, '/')) { say("invalid name%s", ""); return; }
+    if (g_n == 0 || !g_path[0]) { say(tr("nothing to rename%s", "没有可改名的项目%s", "沒有可改名的項目%s"), ""); return; }
+    if (!name[0] || strchr(name, '/')) { say(tr("invalid name%s", "名称无效%s", "名稱無效%s"), ""); return; }
     sel_path(src, sizeof src);
-    if (fs_join(dst, sizeof dst, g_path, name) != 0) { say("path too long%s", ""); return; }
+    if (fs_join(dst, sizeof dst, g_path, name) != 0) { say(tr("path too long%s", "路径太长%s", "路徑太長%s"), ""); return; }
     stat_t st;
-    if (stat(dst, &st) == 0) { say("'%s' already exists", name); return; }
+    if (stat(dst, &st) == 0) { say(tr("'%s' already exists", "%s 已存在", "%s 已存在"), name); return; }
     int rc;
     if (g_ents[g_sel].type == DT_FILE) rc = rename(src, dst);
     else rc = (fs_copy_tree("explorer", src, dst, 1) == 0 && fs_remove("explorer", src, 1, 0) == 0) ? 0 : -1;
-    if (rc != 0) { say("rename failed: %s", strerror(errno)); return; }
+    if (rc != 0) { say(tr("rename failed: %s", "改名失败：%s", "改名失敗：%s"), strerror(errno)); return; }
     load_sig();
     for (int i = 0; i < g_n; i++) if (strcmp(g_ents[i].name, name) == 0) g_sel = i;
-    ensure_visible(); say("renamed to '%s'", name);
+    ensure_visible(); say(tr("renamed to '%s'", "已改名为 %s", "已改名為 %s"), name);
 }
 
 static void do_delete(void)
@@ -364,34 +362,34 @@ static void do_delete(void)
     char p[PMAX_E];
     if (g_n == 0 || !g_path[0] || sel_path(p, sizeof p) != 0) return;
     char nm[60]; strcpy(nm, g_ents[g_sel].name);
-    if (fs_remove("explorer", p, 1, 0) != 0) { say("delete failed: %s", strerror(errno)); return; }
-    load_sig(); ensure_visible(); say("deleted '%s'", nm);
+    if (fs_remove("explorer", p, 1, 0) != 0) { say(tr("delete failed: %s", "删除失败：%s", "刪除失敗：%s"), strerror(errno)); return; }
+    load_sig(); ensure_visible(); say(tr("deleted '%s'", "已删除 %s", "已刪除 %s"), nm);
 }
 
 static void do_copy(void)
 {
     if (g_n == 0 || !g_path[0]) return;
     sel_path(g_clip, sizeof g_clip);
-    say("copied '%s'", g_ents[g_sel].name);
+    say(tr("copied '%s'", "已复制 %s", "已複製 %s"), g_ents[g_sel].name);
 }
 
 static void do_paste(void)
 {
-    if (!g_clip[0]) { say("clipboard is empty%s", ""); return; }
-    if (!g_path[0]) { say("cannot paste here%s", ""); return; }
+    if (!g_clip[0]) { say(tr("clipboard is empty%s", "剪贴板是空的%s", "剪貼簿是空的%s"), ""); return; }
+    if (!g_path[0]) { say(tr("cannot paste here%s", "这里不能粘贴%s", "這裡不能貼上%s"), ""); return; }
     stat_t st;
-    if (stat(g_clip, &st) != 0) { say("source is gone%s", ""); g_clip[0] = 0; return; }
+    if (stat(g_clip, &st) != 0) { say(tr("source is gone%s", "源文件已不存在%s", "來源檔案已不存在%s"), ""); g_clip[0] = 0; return; }
     char dst[PMAX_E];
-    if (fs_join(dst, sizeof dst, g_path, fs_basename(g_clip)) != 0) { say("path too long%s", ""); return; }
+    if (fs_join(dst, sizeof dst, g_path, fs_basename(g_clip)) != 0) { say(tr("path too long%s", "路径太长%s", "路徑太長%s"), ""); return; }
     if (stat(dst, &st) == 0) {                       /* 同名：加 "_copy" */
         char base[60]; const char *bn = fs_basename(g_clip);
         int k = (int)strlen(bn); if (k > 50) k = 50;          /* DAY106: room for "_copy", cut between characters */
         while (k > 0 && ((unsigned char)bn[k] & 0xC0) == 0x80) k--;
         snprintf(base, sizeof base, "%.*s_copy", k, bn);
-        if (fs_join(dst, sizeof dst, g_path, base) != 0 || stat(dst, &st) == 0) { say("name already used%s", ""); return; }
+        if (fs_join(dst, sizeof dst, g_path, base) != 0 || stat(dst, &st) == 0) { say(tr("name already used%s", "名称已被使用%s", "名稱已被使用%s"), ""); return; }
     }
-    if (fs_copy_tree("explorer", g_clip, dst, 1) != 0) { say("paste failed: %s", strerror(errno)); return; }
-    load_sig(); say("pasted '%s'", fs_basename(dst));
+    if (fs_copy_tree("explorer", g_clip, dst, 1) != 0) { say(tr("paste failed: %s", "粘贴失败：%s", "貼上失敗：%s"), strerror(errno)); return; }
+    load_sig(); say(tr("pasted '%s'", "已粘贴 %s", "已貼上 %s"), fs_basename(dst));
 }
 
 static void button(int i)
@@ -399,7 +397,7 @@ static void button(int i)
     g_msg[0] = 0;
     switch (i) {
     case 0: go_up(); break;
-    case 1: if (!g_path[0]) { say("cannot create a folder here%s", ""); break; } g_mode = M_INPUT; g_action = A_MKDIR; g_in[0] = 0; break;
+    case 1: if (!g_path[0]) { say(tr("cannot create a folder here%s", "这里不能新建文件夹%s", "這裡不能新增資料夾%s"), ""); break; } g_mode = M_INPUT; g_action = A_MKDIR; g_in[0] = 0; break;
     case 2: if (g_n == 0 || !g_path[0]) break; g_mode = M_INPUT; g_action = A_RENAME; snprintf(g_in, sizeof g_in, "%s", g_ents[g_sel].name); break;
     case 3: if (g_n == 0 || !g_path[0]) break; g_mode = M_CONFIRM; break;
     case 4: do_copy(); break;
@@ -454,7 +452,7 @@ static int gui_main(const char *start)
                 else if (k >= 32 && k < 127 && l < sizeof g_in - 1) { g_in[l] = (char)k; g_in[l + 1] = 0; }
             } else if (g_mode == M_CONFIRM) {
                 g_mode = M_BROWSE;
-                if (k == 'y' || k == 'Y') do_delete(); else say("cancelled%s", "");
+                if (k == 'y' || k == 'Y') do_delete(); else say(tr("cancelled%s", "已取消%s", "已取消%s"), "");
             } else {
                 g_msg[0] = 0;
                 if (k == KEY_UP && g_sel > 0) g_sel--;
@@ -482,6 +480,7 @@ static int gui_main(const char *start)
 
 int main(int argc, char **argv)
 {
+    uilang_init();
     int text = 0, a = 1;
     if (argc > 1 && strcmp(argv[1], "-t") == 0) { text = 1; a = 2; }
     if (!text) {

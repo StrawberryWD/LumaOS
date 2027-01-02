@@ -1,84 +1,75 @@
-# Building and testing LumaOS 5.0
+# 构建和测试 LumaOS 5.0
 
-Tested on Ubuntu 24.04 (x86-64 host): gcc 13.3, NASM 2.16, QEMU 8.2, Python 3.13. Nothing is downloaded during the build.
+在 Ubuntu 24.04（x86-64）上验证过：gcc 13.3、NASM 2.16、QEMU 8.2。构建过程不下载任何东西。
 
-## Prerequisites
+## 依赖
 
 ```
 sudo apt install build-essential gcc-multilib nasm python3 dosfstools mtools qemu-system-x86
 ```
 
-| Tool | Used for |
+| 工具 | 用途 |
 |---|---|
-| `gcc` with 32-bit support (`-m32`), `ld`, `ar` | kernel and user programs (`-ffreestanding`, no host libc) |
-| `nasm` | boot sector, loader, entry/interrupt stubs |
-| `python3` (3.8+) | `tools/mkfs.lmfs`, `tools/mkiso.py`, `tools/mkfont.py`, fixtures |
-| `dosfstools`, `mtools` (`mkfs.fat`, `mcopy`) | FAT12/16/32 test volumes embedded in the disk image |
-| `qemu-system-i386` | running the image and the tests |
-| `qemu-img` (optional) | turning the image into a `.vmdk` for VMware |
-| Python `pillow` (optional) | screenshots in the GUI tests (`pip install pillow`) |
+| 支持 32 位的 `gcc`（`-m32`）、`ld`、`ar` | 内核和用户程序（`-ffreestanding`，不用宿主 libc） |
+| `nasm` | 引导扇区、加载器、入口和中断桩 |
+| `python3`（3.8+） | `tools/mkfs.lmfs`、`tools/mkiso.py`、`tools/mkfont.py` 和测试夹具 |
+| `dosfstools`、`mtools` | 嵌入磁盘镜像的 FAT12/16/32 测试卷 |
+| `qemu-system-i386` | 运行镜像和测试 |
+| `qemu-img`（可选） | 把镜像转成 VMware 用的 `.vmdk` |
+| Python `pillow`（可选） | 图形界面测试的截图 |
 
-## Build
-
-```
-./build.sh                    # GUI build   -> lumaos-5.0.img + lumaos-5.0.iso     (objects in build/)
-LUMAOS_TEXT=1 ./build.sh      # text-mode build for headless debugging -> lumaos-5.0-text.img (build-text/)
-LUMAOS_PAD_KERNEL=480000 LUMAOS_TEXT=1 ./build.sh   # test only: pads kernel.bin (tests/day78a_test_bigkernel.py)
-LUMAOS_FORCE_CHS=1 ./build.sh # loader that never uses INT 13h extensions (tests the CHS fallback)
-```
-
-The first build also generates the file-system fixtures under `tests/` (`mkfs.fat`, `mtools`); they are
-kept afterwards. `LUMAOS_KEEP_FIXTURES=1` keeps them without regenerating. A clean checkout builds in about ten seconds.
-
-What the build does, in order: assemble `boot/` -> compile `kernel/` -> link `kernel.elf` (entry `_start` at `0x10000`,
-`.bss` at `0x100000`) -> `kernel.bin` (must be < 512 KB) -> `tools/build_user.sh` builds `libluma.a` and every
-`user/programs/*.c` into `user-out/*.sw` -> `tools/mkfs.lmfs` packs them into the LMFS volumes under
-`System/Sys`, `System/SysApp`, `Public/App` -> the 50 MB disk image (MBR, loader, kernel, LMFS, FAT fixtures) ->
-`tools/mkiso.py` makes the live ISO (`BOOT/CDBOOT.BIN`, `BOOT/KERNEL.BIN`, `BOOT/LMFS.IMG`, font, config).
-
-To add a user program: put `name.c` in `user/programs/` (it needs `int main(int argc, char **argv)` and `#include "../include/luma.h"`),
-add its name to `prog_dir()` in `build.sh` if it should not live in `Public/App`, and rebuild.
-
-## Run
+## 构建
 
 ```
-./run.sh [std|vmware]    # hard-disk image in QEMU (std = Bochs BGA 8 bpp, vmware = SVGA II 32 bpp); Ctrl+Alt+G releases the mouse
-./run-cd.sh [vmware] [--hd]   # boot lumaos-5.0.iso (optionally with the disk attached)
+./build.sh                    # 图形版  -> lumaos-5.0.img + lumaos-5.0.iso（目标文件在 build/）
+LUMAOS_TEXT=1 ./build.sh      # 文本模式版，用于无界面调试 -> lumaos-5.0-text.img（build-text/）
+LUMAOS_PAD_KERNEL=480000 LUMAOS_TEXT=1 ./build.sh   # 仅测试用：填充 kernel.bin
+LUMAOS_FORCE_CHS=1 ./build.sh # 加载器不使用 INT 13h 扩展（测试 CHS 路径）
 ```
 
-VMware Workstation: create a VM with **BIOS** firmware (not UEFI), guest OS "Other", attach `lumaos-5.0.iso` as the CD-ROM
-(boot order: CD first) or the disk image converted with
-`qemu-img convert -f raw -O vmdk -o subformat=monolithicSparse lumaos-5.0.img lumaos-5.0.vmdk`.
-The Release's `LumaOS-5-vmware.zip` contains ready-made `.vmx` files.
+第一次构建会在 `tests/` 下生成文件系统夹具，之后保留。`LUMAOS_KEEP_FIXTURES=1` 表示不重新生成。
 
-## Tests
+构建顺序：汇编 `boot/` → 编译 `kernel/` → 链接 `kernel.elf`（入口 `_start` 在 `0x10000`，`.bss` 在 `0x100000`）→
+`kernel.bin`（必须小于 512 KB）→ `tools/build_user.sh` 构建 `libluma.a` 和全部用户程序 → `tools/mkfs.lmfs` 打包进
+LMFS 卷的 `System/Sys`、`System/SysApp`、`Public/App` → 50 MB 磁盘镜像 → `tools/mkiso.py` 生成 live ISO。
 
-Each `tests/dayNN_test_*.py` boots the image in QEMU, drives it through the QEMU monitor and reads the text screen or
-memory. Build both variants first, then run from the repository root:
+添加用户程序：把 `name.c` 放进 `user/programs/`（需要 `int main(int argc, char **argv)` 和
+`#include "../include/luma.h"`），如果不应放在 `Public/App`，在 `build.sh` 的 `prog_dir()` 里加上名字，然后重新构建。
+
+## 运行
 
 ```
-./build.sh && LUMAOS_TEXT=1 ./build.sh && ./build.sh      # GUI build last, so lumaos-5.0.iso is the GUI one
-python3 tests/day77f_test_layout.py                         # one day's test (about a minute or two)
+./run.sh [std|vmware]         # 在 QEMU 里运行硬盘镜像；Ctrl+Alt+G 释放鼠标
+./run-cd.sh [vmware] [--hd]   # 启动 lumaos-5.0.iso（可同时挂上硬盘）
 ```
 
-Tests print `PASS` / `FAIL` per check and end with `ALL PASS`. They create scratch images under `build-text/`.
-Do not run two tests at the same time: several of them rebuild `user-out/`.
+VMware Workstation：新建固件为 **BIOS**（不是 UEFI）的虚拟机，客户机系统选 “Other”，把 `lumaos-5.0.iso`
+挂为光驱（光驱优先启动）。Release 里的 `LumaOS-5-vmware.zip` 已经带好 `.vmx` 文件。
 
-## Installer tests
+## 测试
 
-`tests/day86..91*_test_*.py` cover disk probing, MBR, format, copy, boot-write, the GUI wizard and the full first-boot flow
-(`day91_test_firstboot.py`: wizard install -> restart -> boot from the disk alone -> write a file -> reboot -> data persists -> `lmfscheck`).
-They need both `./build.sh` and `LUMAOS_TEXT=1 ./build.sh` first; the GUI ones create `build-text/d90b-disk.img` (a 64 MB image).
+每个 `tests/dayNN_test_*.py` 在 QEMU 里启动镜像，通过 QEMU monitor 操作并读取屏幕或内存。先构建两种版本，再在仓库根目录运行：
 
-## Reproducing a Release
+```
+./build.sh && LUMAOS_TEXT=1 ./build.sh && ./build.sh      # 最后构建图形版
+python3 tests/day77f_test_layout.py                         # 运行某一天的测试（约一两分钟）
+```
 
-`releases/<tag>/` in the repository holds the ISO and VMware zip published for that tag; `./build.sh` on the tagged
-commit produces the same `lumaos-5.0.iso` content (timestamps inside the ISO excepted).
+测试对每项检查输出 `PASS` / `FAIL`，最后输出 `ALL PASS`。不要同时运行两个测试，有些测试会重建 `user-out/`。
 
-## Troubleshooting
+## 安装程序测试
 
-* `mkfs.fat and/or mtools not found`: install `dosfstools mtools`; without them the FAT fixtures cannot be generated.
-* `cannot find crt1.o` / `-m32` errors: install `gcc-multilib`.
-* Black screen or hang at "Kernel loaded": `kernel.bin` too big or `.bss` over `0x300000`; check `nm build/kernel.elf | grep _end`
-  and that `_start` is the first function (`nm -n build/kernel.elf | grep -m1 ' [Tt] '` shows `00010000 T _start`).
-* VMware "CPU disabled by the guest": make sure the firmware is BIOS and use a build from Day 72 or later.
+`tests/day86..91*_test_*.py` 覆盖磁盘探测、MBR、格式化、复制、写引导、图形向导和完整的首次启动流程
+（`day91_test_firstboot.py`）。需要先构建图形版和文本版。
+
+## 复现某个 Release
+
+仓库里的 `releases/<tag>/` 保存该版本发布的 ISO 和 VMware 包；在对应提交上运行 `./build.sh` 可得到相同内容的
+`lumaos-5.0.iso`。
+
+## 常见问题
+
+* `mkfs.fat and/or mtools not found`：安装 `dosfstools mtools`。
+* `cannot find crt1.o` 或 `-m32` 报错：安装 `gcc-multilib`。
+* 黑屏或停在 “Kernel loaded”：`kernel.bin` 太大或 `.bss` 超过 `0x300000`；用 `nm build/kernel.elf | grep _end` 检查。
+* VMware 提示 “CPU disabled by the guest”：确认固件是 BIOS，并使用 Day 72 之后的版本。

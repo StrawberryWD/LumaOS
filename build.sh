@@ -583,7 +583,6 @@ cc_compile kernel/shell/cmd/reboot.c     cmd_reboot
 #   been removed). cmd_cd (kernel/shell/cmd/cd.c) switches vfs_root
 #   between mounted volumes. Same include-path needs as cmd_create.c
 #   above.
-cc_compile kernel/shell/cmd/write.c      cmd_write
 cc_compile kernel/shell/cmd/cd.c         cmd_cd
 
 # ---- Shell / DAY26 ----
@@ -664,7 +663,7 @@ $LD -m elf_i386 -Ttext "$KERNEL_BASE" -Tbss "$KERNEL_BSS" \
     "$BUILD/cmd_color.o" \
     "$BUILD/cmd_shutdown.o" "$BUILD/cmd_reboot.o" \
     \
-    "$BUILD/cmd_write.o" "$BUILD/cmd_cd.o" \
+    "$BUILD/cmd_cd.o" \
     "$BUILD/cmd_term.o" \
     "$BUILD/elf.o" "$BUILD/cmd_elfinfo.o" \
     "$BUILD/elf_loader.o" "$BUILD/cmd_elfload.o" "$BUILD/cmd_elfmap.o" \
@@ -1317,7 +1316,7 @@ echo "[img]  $IMG ($(stat -c%s "$IMG" 2>/dev/null || stat -f%z "$IMG") bytes)"
 SYSLMFS="$BUILD/sys-lmfs.img"
 # DAY80: 产品卷（光盘里的 RAM0）只放产品：System/Sys、System/SysApp、Public/App 下的程序，加 Public/Doc/welcome.txt。
 #        测试夹具（fixture.txt / empty.txt / data.sw / err.sw …）只在开发用的硬盘卷 IDE3 里，不再进光盘的系统卷。布局见 doc/fs-layout.md。
-SYS_ADD=(--add "doc/welcome.txt:Public/Doc/welcome.txt")
+SYS_ADD=(--add "doc/welcome.txt:Public/Doc/welcome.txt" --add "doc/欢迎.txt:Public/Doc/欢迎.txt" --add "doc/歡迎.txt:Public/Doc/歡迎.txt")   # Period 1: Chinese welcome texts
 for f in hello.sw args.sw; do
     [ -f "tests/$f" ] && SYS_ADD+=(--add "$(prog_spec "tests/$f")")
 done

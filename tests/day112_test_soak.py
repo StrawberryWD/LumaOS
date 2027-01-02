@@ -32,7 +32,7 @@ def act_commands(g):
     for c in rnd.sample(["theme dark", "theme light", "lang zh-TW", "lang zh-CN", "ui en", "ui zh", "ls", "ls Public/App",
                          "echo soak", "clear", "resolution"], rnd.randint(2, 5)): g.line(c, 1.0)
 def act_editor(g):
-    g.line("write soak.txt", 1.5); g.type("soak test"); time.sleep(0.5); g.key("esc"); time.sleep(0.5); g.key("n"); time.sleep(1.0)
+    g.line("write soak.txt", 2.5); g.type("soak test"); time.sleep(0.5); g.key("ctrl-c"); time.sleep(1.0)
 def act_modes(g):
     g.line("resolution %s" % rnd.choice(("640x480", "1024x768", "1280x720")), 2.5); g.line("ls", 1.0); g.line("resolution 800x450", 2.5)
 def act_mouse(g):

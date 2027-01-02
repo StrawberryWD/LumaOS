@@ -37,7 +37,7 @@ for vga in (sys.argv[1:] or ["std", "vmware"]):
         def programs():
             g.line("version", 2.5); move(g, 420, 200); move(g, 600, 350); g.key("q"); time.sleep(2)
         def editor():
-            g.line("write d108.txt", 2.0); g.type("hello"); time.sleep(1); g.key("esc"); time.sleep(1); g.key("n"); time.sleep(1.5)
+            g.line("write d108.txt", 3.0); g.type("hello"); time.sleep(1); g.key("ctrl-c"); time.sleep(1.5)
         def resolution():
             g.line("resolution 1024x768", 3.0); g.line("echo big", 1.5); g.line("resolution 800x450", 3.0)
         def overlap():                       # Settings under Info: drag, change stacking order, close both
@@ -53,7 +53,7 @@ for vga in (sys.argv[1:] or ["std", "vmware"]):
             check("[%s] the clicks switched desktop icons on and moved the dock" % vga,
                   read_sym(g, "g_show_desktop_icons") == 1 and read_sym(g, "g_dock_pos") != 0)
             click(g, 354, 48); move(g, 300, 200)
-        for name, fn in (("typing", typing), ("wheel scroll", wheel), ("program window", programs), ("write editor", editor),
+        for name, fn in (("typing", typing), ("wheel scroll", wheel), ("program window", programs), ("textpad", editor),
                          ("resolution", resolution), ("overlapping windows", overlap),
                          ("dock / icons / minimise", settings)):
             scenario(g, vga, name, fn)

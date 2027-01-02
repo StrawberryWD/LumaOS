@@ -142,7 +142,6 @@ void cmd_reboot  (terminal_t *t, int argc, char **argv);
  * ("删除那个show只保留read" — remove `show`, keep only `read`; DAY21's
  * own read.c already grew into a full superset of what `show` did, so
  * this project no longer needs two commands for the same job). */
-void cmd_write   (terminal_t *t, int argc, char **argv);  /* DAY25 */
 void cmd_cd      (terminal_t *t, int argc, char **argv);  /* DAY25 */
 void cmd_set     (terminal_t *t, int argc, char **argv);  /* DAY77c: 环境变量，内置所以永远找得到 */
 void cmd_unset   (terminal_t *t, int argc, char **argv);

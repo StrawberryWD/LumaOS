@@ -1,0 +1,19 @@
+欢迎使用 LumaOS
+
+你是从光盘启动的，系统卷 RAM0 在内存里，
+可以随意新建、修改、删除文件，
+但重启后这些改动都会消失。
+要长期使用，请运行安装程序装到硬盘。
+
+系统卷目录：
+  System/Sys      常用命令
+  System/SysApp   图形程序
+  Public/App      示例程序
+  Public/Doc      说明文档（本文件）
+
+可以试试这些命令：
+  help            查看全部命令
+  ls RAM0         列出系统卷
+  explorer        打开资源管理器
+  mounts          查看已挂载的卷
+  hello           运行示例程序
