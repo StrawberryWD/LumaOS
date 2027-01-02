@@ -34,7 +34,8 @@ try:
     base = grab(g, "desktop")
     click(g, 20, 8, wait=0.8)                       # logo menu
     open_menu = grab(g, "menu")
-    check("logo menu opens", diff(base, open_menu) > 300)
+    check("logo menu opens", sum(p != q for p, q in zip(base.crop((0, 20, 200, 130)).getdata(),           # the menu is top-left,
+                                                        open_menu.crop((0, 20, 200, 130)).getdata())) > 300)   # outside diff()'s box
     click(g, 40, 8 + 15 * 3 + 6, wait=2.0)            # 3rd item: Install LumaOS...
     check("Setup opens as a user window", wait_count(g, 1))
     w = uw_ids(g)[0]

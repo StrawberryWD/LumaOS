@@ -1888,6 +1888,39 @@ done:
 }
 
 /* ===== gui_init ===== */
+/* Period 2: boot splash (logo + bar), shown for about a second before the desktop. The bar is decoration: the system is
+ * already loaded when graphics mode comes up. Uses only primitives and the 8x8 font, so it needs no language or font files. */
+const unsigned char *font_glyph(char c);      /* kernel/lib/font.c */
+#define SPLASH_MS 1000
+static void splash_text(int x, int y, const char *s, int scale, unsigned char col)
+{
+    for (; *s; s++, x += 8 * scale) {
+        const unsigned char *g = font_glyph(*s);
+        if (!g) continue;
+        for (int r = 0; r < 8; r++)
+            for (int c = 0; c < 8; c++)
+                if (g[r] & (0x80 >> c)) vga_draw_rect(x + c * scale, y + r * scale, scale, scale, col);
+    }
+}
+void gui_boot_splash(void)
+{
+    int cx = SCREEN_W / 2, cy = SCREEN_H / 2, bw = 240, bx = cx - bw / 2, by = cy + 70;
+    vga_clear_screen(COL_BLACK);
+    vga_draw_rect(cx - 32, cy - 90, 64, 64, COL_BLUE);                 /* logo tile with an L */
+    vga_draw_rect(cx - 16, cy - 76, 10, 38, COL_WHITE);
+    vga_draw_rect(cx - 16, cy - 46, 34, 10, COL_WHITE);
+    splash_text(cx - 6 * 8 * 4 / 2, cy, "LumaOS", 4, COL_WHITE);
+    uint32_t t0 = clock_ms(), dt = 0;
+    while (dt < SPLASH_MS) {
+        vga_draw_rect(bx, by, bw, 6, COL_DGRAY);
+        vga_draw_rect(bx, by, (int)((uint32_t)bw * dt / SPLASH_MS), 6, COL_BLUE);
+        vga_flip();
+        uint32_t next = dt + 40;
+        do { dt = clock_ms() - t0; } while (dt < next);
+    }
+    dirty_all();                                                       /* the first desktop frame redraws everything */
+}
+
 void gui_init(void)
 {
     gui_set_palette();

@@ -4309,6 +4309,7 @@ live_boot:               /* DAY61: live CD mode joins here (see the boot_is_cd()
     vga_init_graphics();
     gui_init();
     if (boot_is_cd() || hdroot_installed()) live_apply_config();   /* DAY63/90: theme / resolution / icons from CD0/ETC/LUMAOS.CFG or HD0/System/Etc/lumaos.cfg */
+    gui_boot_splash();       /* Period 2 */
     for (;;) {
         gui_refresh();
         asm volatile("pause");
