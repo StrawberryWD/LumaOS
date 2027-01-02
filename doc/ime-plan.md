@@ -19,3 +19,10 @@
 ## 已知约束
 - 现有字库按 GB2312 / Big5 组织，需要改成按 Unicode 码点查找。
 - 字库区是 0x00800000～0x00B00000（3 MB），现有字库已占约 2.3 MB，换 Unicode 字库和加词库前要重新规划内存。
+
+## 进度（Period 3 第一步：引擎和词库，尚未接入界面）
+- 数据：pypinyin 0.56.0（MIT）、jieba 0.42.1（MIT）、opencc-python-reimplemented 0.1.7（Apache-2.0）。
+- `tools/mkime.py` 生成 `resources/ime/luma.ime`（约 40000 条，1.2 MB；单字限 GB2312 范围）和注音键位表。
+- `kernel/ime/ime.c`：拼音、带调拼音、注音（大千键盘）、带调拼音出繁体；主机测试 `tests/day115_test_ime.py`。
+- 下一步：接入内核（中英切换、候选条、上屏到终端和记事本）、放置词库、解决跨字库显示。
+- 已知问题：繁体一对多的字（如“钟”）只按 OpenCC 默认转换。
